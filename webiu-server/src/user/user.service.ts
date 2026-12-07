@@ -2,8 +2,10 @@ import {
   Injectable,
   Logger,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { GithubService } from '../github/github.service';
+import { isHttpNotFoundError } from '../common/http-error.util';
 
 @Injectable()
 export class UserService {
@@ -15,6 +17,9 @@ export class UserService {
     try {
       return await this.githubService.getUserFollowersAndFollowing(username);
     } catch (error) {
+      if (isHttpNotFoundError(error)) {
+        throw new NotFoundException('User not found');
+      }
       this.logger.error(
         'Error fetching followers and following:',
         error.response ? error.response.data : error.message,
@@ -54,6 +59,9 @@ export class UserService {
     try {
       return await this.githubService.getPublicUserProfile(username);
     } catch (error) {
+      if (isHttpNotFoundError(error)) {
+        throw new NotFoundException('User not found');
+      }
       this.logger.error(
         'Error fetching user profile:',
         error.response ? error.response.data : error.message,

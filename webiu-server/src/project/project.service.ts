@@ -3,9 +3,11 @@ import {
   Logger,
   InternalServerErrorException,
   BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { GithubService } from '../github/github.service';
 import { CacheService } from '../common/cache.service';
+import { isHttpNotFoundError } from '../common/http-error.util';
 
 const CACHE_TTL = 300; // 5 minutes
 
@@ -90,6 +92,9 @@ export class ProjectService {
       this.cacheService.set(cacheKey, result);
       return result;
     } catch (error) {
+      if (isHttpNotFoundError(error)) {
+        throw new NotFoundException('Repository or organization not found');
+      }
       this.logger.error(
         'Error fetching issues and PRs:',
         error.response?.data || error.message,
