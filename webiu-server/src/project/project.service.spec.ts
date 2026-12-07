@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   InternalServerErrorException,
   BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ProjectService } from './project.service';
@@ -144,6 +145,24 @@ describe('ProjectService', () => {
     it('should throw BadRequestException when repo is missing', async () => {
       await expect(service.getIssuesAndPr('c2siorg', '')).rejects.toThrow(
         BadRequestException,
+      );
+    });
+
+    it('should throw NotFoundException when GitHub returns 404', async () => {
+      mockGithubService.getRepoIssues.mockRejectedValue({
+        response: { status: 404, data: { message: 'Not Found' } },
+      });
+      await expect(
+        service.getIssuesAndPr('c2siorg', 'missing-repo'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw InternalServerErrorException on non-404 HTTP error', async () => {
+      mockGithubService.getRepoIssues.mockRejectedValue({
+        response: { status: 502, data: { message: 'Bad Gateway' } },
+      });
+      await expect(service.getIssuesAndPr('c2siorg', 'repo1')).rejects.toThrow(
+        InternalServerErrorException,
       );
     });
 

@@ -1,7 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service';
 import { GithubService } from '../github/github.service';
-import { InternalServerErrorException, Logger } from '@nestjs/common';
+import {
+  InternalServerErrorException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 
 describe('UserService', () => {
   let service: UserService;
@@ -53,6 +57,33 @@ describe('UserService', () => {
         'GitHub API error',
       );
     });
+
+    it('should throw NotFoundException when GitHub returns 404', async () => {
+      mockGithubService.getUserFollowersAndFollowing.mockRejectedValue({
+        response: { status: 404, data: { message: 'Not Found' } },
+      });
+
+      await expect(
+        service.getFollowersAndFollowing('missinguser'),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(Logger.prototype.error).not.toHaveBeenCalled();
+    });
+
+    it('should throw InternalServerErrorException when GitHub returns 500', async () => {
+      mockGithubService.getUserFollowersAndFollowing.mockRejectedValue({
+        response: { status: 500, data: { message: 'Server Error' } },
+      });
+
+      await expect(
+        service.getFollowersAndFollowing('testuser'),
+      ).rejects.toThrow(InternalServerErrorException);
+
+      expect(Logger.prototype.error).toHaveBeenCalledWith(
+        'Error fetching followers and following:',
+        { message: 'Server Error' },
+      );
+    });
   });
 
   describe('getUserProfile', () => {
@@ -74,6 +105,33 @@ describe('UserService', () => {
       expect(Logger.prototype.error).toHaveBeenCalledWith(
         'Error fetching user profile:',
         'GitHub API error',
+      );
+    });
+
+    it('should throw NotFoundException when GitHub returns 404', async () => {
+      mockGithubService.getPublicUserProfile.mockRejectedValue({
+        response: { status: 404, data: { message: 'Not Found' } },
+      });
+
+      await expect(service.getUserProfile('missinguser')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      expect(Logger.prototype.error).not.toHaveBeenCalled();
+    });
+
+    it('should throw InternalServerErrorException when GitHub returns 500', async () => {
+      mockGithubService.getPublicUserProfile.mockRejectedValue({
+        response: { status: 500, data: { message: 'Server Error' } },
+      });
+
+      await expect(service.getUserProfile('testuser')).rejects.toThrow(
+        InternalServerErrorException,
+      );
+
+      expect(Logger.prototype.error).toHaveBeenCalledWith(
+        'Error fetching user profile:',
+        { message: 'Server Error' },
       );
     });
   });
