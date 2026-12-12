@@ -46,6 +46,7 @@ describe('RepositorySyncService', () => {
     githubServiceMock = {
       org: 'c2siorg',
       getAllOrgReposSorted: jest.fn(),
+      getRepo: jest.fn(),
       getRepoContributors: jest.fn().mockResolvedValue([]),
       getPublicUserProfile: jest
         .fn()
@@ -239,6 +240,52 @@ describe('RepositorySyncService', () => {
       expect(githubServiceMock.getPublicUserProfile).not.toHaveBeenCalled();
       expect(contributorRepositoryMock.save).toHaveBeenCalled();
       expect(repoContributorRepositoryMock.save).toHaveBeenCalled();
+    });
+  });
+
+  describe('syncSingleRepository', () => {
+    it('should bypass cache when fetching repo metadata and persist updated visibility', async () => {
+      githubServiceMock.getRepo.mockResolvedValueOnce({
+        id: 12345,
+        name: 'repo-one',
+        description: 'Desc',
+        homepage: null,
+        topics: [],
+        stargazers_count: 10,
+        forks_count: 2,
+        private: true,
+        archived: false,
+        language: 'TypeScript',
+      });
+      repoRepositoryMock.findOne.mockResolvedValueOnce({
+        id: 'mock-repo-uuid',
+        githubRepoId: '12345',
+        name: 'repo-one',
+        visibility: 'public',
+      });
+
+      await service.syncSingleRepository('repo-one', 'webhook');
+
+      expect(githubServiceMock.getRepo).toHaveBeenCalledWith('repo-one', true);
+      expect(repoRepositoryMock.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'repo-one',
+          visibility: 'private',
+          reconciliationSource: 'webhook',
+        }),
+      );
+    });
+
+    it('should deactivate repository when getRepo returns null', async () => {
+      githubServiceMock.getRepo.mockResolvedValueOnce(null);
+      const deleteSpy = jest
+        .spyOn(service, 'deleteRepository')
+        .mockResolvedValueOnce(undefined);
+
+      await service.syncSingleRepository('repo-one', 'webhook');
+
+      expect(githubServiceMock.getRepo).toHaveBeenCalledWith('repo-one', true);
+      expect(deleteSpy).toHaveBeenCalledWith('repo-one', 'webhook');
     });
   });
 });

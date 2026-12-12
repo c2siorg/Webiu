@@ -174,6 +174,56 @@ describe('GithubService', () => {
         message: 'Server Error',
       });
     });
+
+    it('should bypass cache and refresh stored entry when bypassCache is true', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({
+          data: { name: 'Webiu', private: false },
+          headers: { etag: '"v1"' },
+        })
+        .mockResolvedValueOnce({
+          data: { name: 'Webiu', private: true },
+          headers: { etag: '"v2"' },
+        });
+
+      const initial = await service.getRepo('Webiu');
+      expect(initial).toEqual({ name: 'Webiu', private: false });
+
+      const refreshed = await service.getRepo('Webiu', true);
+      expect(refreshed).toEqual({ name: 'Webiu', private: true });
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+      expect(mockedAxios.get).toHaveBeenNthCalledWith(
+        2,
+        'https://api.github.com/repos/c2siorg/Webiu',
+        expect.objectContaining({
+          headers: expect.not.objectContaining({
+            'If-None-Match': expect.any(String),
+          }),
+        }),
+      );
+
+      const cachedAfterRefresh = await service.getRepo('Webiu');
+      expect(cachedAfterRefresh).toEqual({ name: 'Webiu', private: true });
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+    });
+
+    it('should evict stale cache and return null on 404 when bypassCache is true', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({
+          data: { name: 'Webiu', private: false },
+        })
+        .mockRejectedValueOnce(createAxiosError('Not Found', 404))
+        .mockResolvedValueOnce({
+          data: { name: 'Webiu', private: false },
+        });
+
+      await service.getRepo('Webiu');
+      const result = await service.getRepo('Webiu', true);
+      expect(result).toBeNull();
+
+      await service.getRepo('Webiu');
+      expect(mockedAxios.get).toHaveBeenCalledTimes(3);
+    });
   });
 
   describe('getRepoLanguages', () => {
