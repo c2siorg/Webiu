@@ -131,7 +131,10 @@ export class DashboardService {
         recentAuditEvents,
       };
     } catch (error) {
-      this.logger.error('Error compiling dashboard summary:', error.message);
+      this.logger.error(
+        'Error compiling dashboard summary:',
+        error instanceof Error ? error.message : String(error),
+      );
       throw new InternalServerErrorException(
         'Failed to compile dashboard summary',
       );

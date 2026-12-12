@@ -1,3 +1,4 @@
+import { InternalServerErrorException, Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -203,6 +204,62 @@ describe('DashboardService', () => {
       expect(result.showIdeasPage).toBe(false);
       expect(result.registrationOpen).toBe(false);
       expect(result.lastRepositorySync).toBeNull();
+    });
+
+    const expectSummaryFailure = async (
+      rejection: unknown,
+      expectedLogMessage: string,
+    ) => {
+      const loggerErrorSpy = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      try {
+        repoRepository.count
+          .mockRejectedValueOnce(rejection)
+          .mockResolvedValueOnce(0);
+        contributorRepository.count.mockResolvedValueOnce(0);
+        programRepository.count.mockResolvedValueOnce(0);
+        ideaRepository.count
+          .mockResolvedValueOnce(0)
+          .mockResolvedValueOnce(0)
+          .mockResolvedValueOnce(0);
+        mentorRepository.count.mockResolvedValueOnce(0);
+        systemSettingService.getSettingBool
+          .mockResolvedValueOnce(false)
+          .mockResolvedValueOnce(true)
+          .mockResolvedValueOnce(true);
+        systemSettingService.getSetting.mockResolvedValueOnce('2026');
+        repoRepository.findOne
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(null);
+        auditLogService.findAll.mockResolvedValueOnce({ logs: [] } as any);
+
+        await expect(service.getDashboardSummary()).rejects.toThrow(
+          new InternalServerErrorException(
+            'Failed to compile dashboard summary',
+          ),
+        );
+
+        expect(loggerErrorSpy).toHaveBeenCalledWith(
+          'Error compiling dashboard summary:',
+          expectedLogMessage,
+        );
+      } finally {
+        loggerErrorSpy.mockRestore();
+      }
+    };
+
+    it('should throw InternalServerErrorException when a query fails', async () => {
+      await expectSummaryFailure(new Error('Database error'), 'Database error');
+    });
+
+    it('should safely log non-Error rejections and throw InternalServerErrorException', async () => {
+      await expectSummaryFailure(
+        'unexpected string failure',
+        'unexpected string failure',
+      );
     });
   });
 });
