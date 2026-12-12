@@ -193,4 +193,52 @@ describe('GithubService', () => {
       expect(result).toEqual({ access_token: 'gh-token' });
     });
   });
+
+  describe('searchOrgRepos', () => {
+    const searchQueryFromLastCall = () => {
+      const url = new URL(mockedAxios.get.mock.calls.at(-1)[0] as string);
+      return url.searchParams.get('q');
+    };
+
+    it('should search only within the org', async () => {
+      mockedAxios.get.mockResolvedValueOnce({
+        data: { items: [{ name: 'Webiu' }] },
+      });
+
+      const result = await service.searchOrgRepos('webiu');
+
+      expect(result).toEqual([{ name: 'Webiu' }]);
+      expect(searchQueryFromLastCall()).toBe('webiu org:c2siorg');
+    });
+
+    it.each(['c++', 'web&sort=stars', 'web#x', 'a/b?c'])(
+      'should keep the org filter when the query is %p',
+      async (query) => {
+        mockedAxios.get.mockResolvedValueOnce({ data: { items: [] } });
+
+        await service.searchOrgRepos(query);
+
+        expect(searchQueryFromLastCall()).toBe(`${query} org:c2siorg`);
+      },
+    );
+
+    it('should still send pagination params to GitHub', async () => {
+      mockedAxios.get.mockResolvedValueOnce({ data: { items: [] } });
+
+      await service.searchOrgRepos('web#x');
+
+      const url = new URL(mockedAxios.get.mock.calls.at(-1)[0] as string);
+      expect(url.searchParams.get('per_page')).toBe('100');
+      expect(url.searchParams.get('page')).toBe('1');
+    });
+
+    it('should cache results per query', async () => {
+      mockedAxios.get.mockResolvedValueOnce({ data: { items: [] } });
+
+      await service.searchOrgRepos('Webiu');
+      await service.searchOrgRepos('webiu');
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    });
+  });
 });
