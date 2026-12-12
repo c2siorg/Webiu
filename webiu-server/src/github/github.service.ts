@@ -286,8 +286,11 @@ export class GithubService {
     const cached = this.cacheService.get<any[]>(cacheKey);
     if (cached) return cached;
 
+    // Encode the whole query: a raw `&`, `#` or `+` in user input would
+    // otherwise end the `q` param early and drop the org filter.
+    const q = encodeURIComponent(`${query} org:${this.orgName}`);
     const repos = await this.fetchAllSearchPages(
-      `${this.baseUrl}/search/repositories?q=${query}+org:${this.orgName}`,
+      `${this.baseUrl}/search/repositories?q=${q}`,
     );
 
     this.cacheService.set(cacheKey, repos);
