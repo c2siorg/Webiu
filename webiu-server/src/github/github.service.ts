@@ -136,9 +136,12 @@ export class GithubService {
     url: string,
     ttlSeconds: number = CACHE_TTL,
     cacheKey?: string,
+    bypassCache = false,
   ): Promise<T> {
     const key = cacheKey || `github_raw_get:${url}`;
-    const rawEntry = this.cacheService.getRawEntry<T>(key);
+    const rawEntry = bypassCache
+      ? undefined
+      : this.cacheService.getRawEntry<T>(key);
 
     if (rawEntry && Date.now() <= rawEntry.expiresAt) {
       return rawEntry.data;
@@ -335,13 +338,24 @@ export class GithubService {
    * Fetches metadata for a single repository.
    * Returns null if the repository is not found (404).
    */
-  async getRepo(repoName: string): Promise<GithubRepo | null> {
+  async getRepo(
+    repoName: string,
+    bypassCache = false,
+  ): Promise<GithubRepo | null> {
     const cacheKey = `repo_${this.orgName}_${repoName}`;
     const url = `${this.baseUrl}/repos/${this.orgName}/${repoName}`;
     try {
-      return await this.githubGet<GithubRepo>(url, CACHE_TTL, cacheKey);
+      return await this.githubGet<GithubRepo>(
+        url,
+        CACHE_TTL,
+        cacheKey,
+        bypassCache,
+      );
     } catch (error: unknown) {
       if (error instanceof AxiosError && error.response?.status === 404) {
+        if (bypassCache) {
+          this.cacheService.delete(cacheKey);
+        }
         return null;
       }
       throw error;

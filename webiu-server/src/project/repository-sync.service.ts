@@ -263,7 +263,7 @@ export class RepositorySyncService implements OnApplicationBootstrap {
   ): Promise<void> {
     this.logger.log(`Starting synchronization for repository: ${repoName}`);
     try {
-      const gitRepo = await this.githubService.getRepo(repoName);
+      const gitRepo = await this.githubService.getRepo(repoName, true);
       if (!gitRepo) {
         this.logger.warn(
           `Repository ${repoName} not found on GitHub. Deleting from local DB if exists.`,
