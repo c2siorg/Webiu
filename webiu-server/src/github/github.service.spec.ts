@@ -49,6 +49,8 @@ describe('GithubService', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    jest.restoreAllMocks();
+    mockedAxios.get.mockReset();
     cacheService.clear();
   });
 
@@ -120,6 +122,80 @@ describe('GithubService', () => {
       // Cached
       await service.getRepoIssues('c2siorg', 'repo1');
       expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('getRepoContributorSnapshot', () => {
+    const snapshot = [
+      {
+        id: 42,
+        login: 'contributor',
+        avatar_url: 'https://example.com/avatar',
+        contributions: 7,
+      },
+    ];
+
+    it('rejects a GitHub failure even after the preview returned an empty fallback', async () => {
+      mockedAxios.get
+        .mockRejectedValueOnce(createAxiosError('Preview API error', 503))
+        .mockRejectedValueOnce(createAxiosError('Snapshot API error', 503));
+
+      await expect(
+        service.getRepoContributors('c2siorg', 'repo1'),
+      ).resolves.toEqual([]);
+      await expect(
+        service.getRepoContributorSnapshot('c2siorg', 'repo1'),
+      ).rejects.toMatchObject({
+        message: 'Snapshot API error',
+        response: { status: 503 },
+      });
+    });
+
+    it('keeps the last ETag through a failure and accepts a later revalidation', async () => {
+      const now = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+      mockedAxios.get
+        .mockResolvedValueOnce({
+          status: 200,
+          data: snapshot,
+          headers: { etag: 'v1' },
+        })
+        .mockRejectedValueOnce(createAxiosError('Snapshot API error', 503))
+        .mockResolvedValueOnce({ status: 304 });
+
+      await expect(
+        service.getRepoContributorSnapshot('c2siorg', 'repo1'),
+      ).resolves.toEqual(snapshot);
+      clock.mockReturnValue(now + 301_000);
+
+      await expect(
+        service.getRepoContributorSnapshot('c2siorg', 'repo1'),
+      ).rejects.toMatchObject({
+        message: 'Snapshot API error',
+        response: { status: 503 },
+      });
+      await expect(
+        service.getRepoContributorSnapshot('c2siorg', 'repo1'),
+      ).resolves.toEqual(snapshot);
+      expect(mockedAxios.get).toHaveBeenLastCalledWith(
+        expect.stringContaining('/contributors?per_page=100&page=1'),
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'If-None-Match': 'v1' }),
+        }),
+      );
+    });
+
+    it('rejects malformed results and accepts a subsequent empty repository', async () => {
+      mockedAxios.get
+        .mockResolvedValueOnce({ status: 200, data: [{ login: 'invalid' }] })
+        .mockResolvedValueOnce({ status: 204, data: '' });
+
+      await expect(
+        service.getRepoContributorSnapshot('c2siorg', 'repo1'),
+      ).rejects.toThrow('Invalid GitHub contributor snapshot');
+      await expect(
+        service.getRepoContributorSnapshot('c2siorg', 'repo1'),
+      ).resolves.toEqual([]);
     });
   });
 

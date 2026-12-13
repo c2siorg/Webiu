@@ -6,6 +6,8 @@ import { GithubService } from '../github/github.service';
 import { RepositorySyncService } from './repository-sync.service';
 import { Repository as RepositoryEntity } from '../database/entities/repository.entity';
 
+const CONTRIBUTOR_REFRESH_BATCH_SIZE = 10;
+
 @Injectable()
 export class RepositoryReconciliationService {
   private readonly logger = new Logger(RepositoryReconciliationService.name);
@@ -33,6 +35,7 @@ export class RepositoryReconciliationService {
       const dbRepoMap = new Map(
         dbRepos.map((repo) => [repo.githubRepoId, repo]),
       );
+      const contributorRefreshCandidates: RepositoryEntity[] = [];
 
       // 3. Reconcile GitHub -> Database (drift detection & missing repositories)
       for (const [gitId, gitRepo] of githubRepoMap.entries()) {
@@ -83,6 +86,8 @@ export class RepositoryReconciliationService {
               gitRepo,
               'cron',
             );
+          } else if (dbRepo.isActive && !dbRepo.isArchived) {
+            contributorRefreshCandidates.push(dbRepo);
           }
         } catch (error) {
           this.logger.error(
@@ -91,10 +96,11 @@ export class RepositoryReconciliationService {
           );
           const dbRepo = dbRepoMap.get(gitId);
           if (dbRepo) {
-            dbRepo.syncStatus = 'failed';
-            dbRepo.syncError = error.message;
-            dbRepo.reconciliationSource = 'cron';
-            await this.repoRepository.save(dbRepo);
+            await this.repoRepository.update(dbRepo.id, {
+              syncStatus: 'failed',
+              syncError: error.message,
+              reconciliationSource: 'cron',
+            });
           }
         }
       }
@@ -107,14 +113,38 @@ export class RepositoryReconciliationService {
           this.logger.log(
             `Reconciliation: Repository ${dbRepo.name} no longer exists on GitHub. Marking inactive...`,
           );
-          dbRepo.isActive = false;
-          dbRepo.syncStatus = 'success';
-          dbRepo.syncError = null;
-          dbRepo.reconciliationSource = 'cron';
-          dbRepo.lastSyncedAt = new Date();
-          dbRepo.lastReconciliationAt = new Date();
+          const reconciledAt = new Date();
+          await this.repoRepository.update(dbRepo.id, {
+            isActive: false,
+            syncStatus: 'success',
+            syncError: null,
+            reconciliationSource: 'cron',
+            lastSyncedAt: reconciledAt,
+            lastReconciliationAt: reconciledAt,
+          });
+        }
+      }
 
-          await this.repoRepository.save(dbRepo);
+      contributorRefreshCandidates.sort(
+        (left, right) =>
+          (left.lastContributorRefreshAttemptAt?.getTime() ??
+            Number.MIN_SAFE_INTEGER) -
+            (right.lastContributorRefreshAttemptAt?.getTime() ??
+              Number.MIN_SAFE_INTEGER) ||
+          left.githubRepoId.localeCompare(right.githubRepoId),
+      );
+
+      for (const repo of contributorRefreshCandidates.slice(
+        0,
+        CONTRIBUTOR_REFRESH_BATCH_SIZE,
+      )) {
+        try {
+          await this.repositorySyncService.refreshRepositoryContributors(repo);
+        } catch (error) {
+          this.logger.error(
+            `Reconciliation failed to refresh contributors for ${repo.name}:`,
+            error.message,
+          );
         }
       }
 
