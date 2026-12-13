@@ -121,18 +121,24 @@ export class GithubGraphqlService {
       return results;
     }
 
+    const variableDefs = [
+      '$owner: String!',
+      ...missingRepos.map((_, index) => `$name_${index}: String!`),
+    ];
+    const variables: Record<string, string> = { owner: this.orgName };
     const aliases = missingRepos.map((name, index) => {
-      return `repo_${index}: repository(owner: "${this.orgName}", name: "${name}") { pulls { totalCount } }`;
+      variables[`name_${index}`] = name;
+      return `repo_${index}: repository(owner: $owner, name: $name_${index}) { pullRequests { totalCount } }`;
     });
 
-    const query = `query {
+    const query = `query (${variableDefs.join(', ')}) {
       ${aliases.join('\n      ')}
     }`;
 
     try {
       const response = await axios.post(
         this.endpoint,
-        { query },
+        { query, variables },
         {
           headers: this.headers,
           timeout: AXIOS_TIMEOUT,
@@ -148,12 +154,15 @@ export class GithubGraphqlService {
       const data = response.data?.data || {};
       missingRepos.forEach((name, index) => {
         const key = `repo_${index}`;
-        const count = data[key]?.pulls?.totalCount ?? 0;
+        const totalCount = data[key]?.pullRequests?.totalCount;
 
-        const cacheKey = `pull_count_${this.orgName}_${name}`;
-        this.cacheService.set(cacheKey, count, 600);
-
-        results[name] = count;
+        if (typeof totalCount === 'number') {
+          const cacheKey = `pull_count_${this.orgName}_${name}`;
+          this.cacheService.set(cacheKey, totalCount, 600);
+          results[name] = totalCount;
+        } else {
+          results[name] = 0;
+        }
       });
     } catch (error: any) {
       this.logger.error(
