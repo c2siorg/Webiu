@@ -24,21 +24,23 @@ export class GsocProgramService {
     createProgramDto: CreateProgramDto,
     adminId?: string,
   ): Promise<GsocProgram> {
-    const existing = await this.programRepository.findOne({
-      where: { year: createProgramDto.year },
+    const saved = await this.withProgramWrite(async (repository) => {
+      const existing = await repository.findOne({
+        where: { year: createProgramDto.year },
+      });
+      if (existing) {
+        throw new BadRequestException(
+          `A GSoC program for the year ${createProgramDto.year} already exists.`,
+        );
+      }
+
+      if (createProgramDto.isActive === true) {
+        await this.deactivateActivePrograms(repository);
+      }
+
+      const program = repository.create(createProgramDto);
+      return repository.save(program);
     });
-    if (existing) {
-      throw new BadRequestException(
-        `A GSoC program for the year ${createProgramDto.year} already exists.`,
-      );
-    }
-
-    if (createProgramDto.isActive) {
-      await this.deactivateAllPrograms();
-    }
-
-    const program = this.programRepository.create(createProgramDto);
-    const saved = await this.programRepository.save(program);
 
     if (adminId) {
       await this.auditLogService.createLog({
@@ -59,8 +61,11 @@ export class GsocProgramService {
     });
   }
 
-  async findOne(id: string): Promise<GsocProgram> {
-    const program = await this.programRepository.findOne({ where: { id } });
+  async findOne(
+    id: string,
+    repository = this.programRepository,
+  ): Promise<GsocProgram> {
+    const program = await repository.findOne({ where: { id } });
     if (!program) {
       throw new NotFoundException(`GSoC program with ID "${id}" not found.`);
     }
@@ -72,26 +77,31 @@ export class GsocProgramService {
     updateProgramDto: UpdateProgramDto,
     adminId?: string,
   ): Promise<GsocProgram> {
-    const program = await this.findOne(id);
-    const oldState = { ...program };
+    const { oldState, saved } = await this.withProgramWrite(
+      async (repository) => {
+        const program = await this.findOne(id, repository);
+        const oldState = { ...program };
 
-    if (updateProgramDto.year && updateProgramDto.year !== program.year) {
-      const existing = await this.programRepository.findOne({
-        where: { year: updateProgramDto.year },
-      });
-      if (existing) {
-        throw new BadRequestException(
-          `A GSoC program for the year ${updateProgramDto.year} already exists.`,
-        );
-      }
-    }
+        if (updateProgramDto.year && updateProgramDto.year !== program.year) {
+          const existing = await repository.findOne({
+            where: { year: updateProgramDto.year },
+          });
+          if (existing) {
+            throw new BadRequestException(
+              `A GSoC program for the year ${updateProgramDto.year} already exists.`,
+            );
+          }
+        }
 
-    if (updateProgramDto.isActive === true) {
-      await this.deactivateAllPrograms();
-    }
+        if (updateProgramDto.isActive === true) {
+          await this.deactivateActivePrograms(repository);
+        }
 
-    Object.assign(program, updateProgramDto);
-    const saved = await this.programRepository.save(program);
+        Object.assign(program, updateProgramDto);
+        const saved = await repository.save(program);
+        return { oldState, saved };
+      },
+    );
 
     if (adminId) {
       let action = 'PROGRAM_UPDATED';
@@ -155,7 +165,24 @@ export class GsocProgramService {
     return program;
   }
 
-  private async deactivateAllPrograms(): Promise<void> {
-    await this.programRepository.update({}, { isActive: false });
+  private withProgramWrite<T>(
+    write: (repository: Repository<GsocProgram>) => Promise<T>,
+  ): Promise<T> {
+    return this.programRepository.manager.transaction(
+      'READ COMMITTED',
+      async (manager) => {
+        // Serialize activations even when there is no active row to lock.
+        await manager.query(
+          'LOCK TABLE "gsoc_programs" IN SHARE ROW EXCLUSIVE MODE',
+        );
+        return write(manager.getRepository(GsocProgram));
+      },
+    );
+  }
+
+  private async deactivateActivePrograms(
+    repository: Repository<GsocProgram>,
+  ): Promise<void> {
+    await repository.update({ isActive: true }, { isActive: false });
   }
 }
