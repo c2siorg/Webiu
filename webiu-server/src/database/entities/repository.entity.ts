@@ -64,6 +64,9 @@ export class Repository {
   @Column({ type: 'timestamp', nullable: true })
   lastReconciliationAt: Date | null;
 
+  @Column({ type: 'timestamp', nullable: true })
+  lastContributorRefreshAttemptAt: Date | null;
+
   @Column({ default: 'public' })
   visibility: string;
 

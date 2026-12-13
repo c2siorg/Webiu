@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, Not } from 'typeorm';
+import { EntityManager, Repository, In, Not } from 'typeorm';
 import { GithubService } from '../github/github.service';
 import { Repository as RepositoryEntity } from '../database/entities/repository.entity';
 import { Contributor } from '../database/entities/contributor.entity';
@@ -13,23 +13,19 @@ export class RepositorySyncService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(RepositoryEntity)
     private readonly repoRepository: Repository<RepositoryEntity>,
-    @InjectRepository(Contributor)
-    private readonly contributorRepository: Repository<Contributor>,
-    @InjectRepository(RepositoryContributor)
-    private readonly repoContributorRepository: Repository<RepositoryContributor>,
     private readonly githubService: GithubService,
   ) {}
 
   private async runLocked<T>(
     repoName: string,
-    fn: () => Promise<T>,
+    fn: (manager: EntityManager) => Promise<T>,
   ): Promise<T> {
     const lockId = this.getLockId(repoName);
     if (
       !this.repoRepository.manager ||
       !this.repoRepository.manager.connection
     ) {
-      return await fn();
+      return await fn(this.repoRepository.manager);
     }
     const queryRunner =
       this.repoRepository.manager.connection.createQueryRunner();
@@ -42,7 +38,7 @@ export class RepositorySyncService implements OnApplicationBootstrap {
       await queryRunner.query('SELECT pg_advisory_lock($1)', [lockId]);
       this.logger.log(`Advisory lock acquired for repository: ${repoName}`);
 
-      return await fn();
+      return await fn(queryRunner.manager);
     } finally {
       try {
         await queryRunner.query('SELECT pg_advisory_unlock($1)', [lockId]);
@@ -98,6 +94,7 @@ export class RepositorySyncService implements OnApplicationBootstrap {
     repo: RepositoryEntity,
     gitRepo: any,
     source: string,
+    manager: EntityManager = this.repoRepository.manager,
   ): Promise<RepositoryEntity> {
     repo.name = gitRepo.name;
     repo.description = gitRepo.description;
@@ -120,8 +117,11 @@ export class RepositorySyncService implements OnApplicationBootstrap {
       repo.lastReconciliationAt = new Date();
     }
 
-    const savedRepo = await this.repoRepository.save(repo);
-    await this.syncContributorsForRepository(savedRepo);
+    const savedRepo = await manager.getRepository(RepositoryEntity).save({
+      ...repo,
+      lastContributorRefreshAttemptAt: undefined,
+    });
+    await this.syncContributorsForRepository(savedRepo, manager);
     return savedRepo;
   }
 
@@ -130,103 +130,129 @@ export class RepositorySyncService implements OnApplicationBootstrap {
     gitRepo: any,
     source: string,
   ): Promise<RepositoryEntity> {
-    return this.runLocked(gitRepo.name, async () => {
-      return this.saveRepositoryDataInternal(repo, gitRepo, source);
+    return this.runLocked(gitRepo.name, async (manager) => {
+      return this.saveRepositoryDataInternal(repo, gitRepo, source, manager);
     });
   }
 
-  async syncContributorsForRepository(repo: RepositoryEntity): Promise<void> {
-    this.logger.log(`Syncing contributors for repository ${repo.name}...`);
-    try {
-      const gitContributors = await this.githubService.getRepoContributors(
-        this.githubService.org,
-        repo.name,
-      );
-
-      if (!gitContributors) {
-        this.logger.warn(
-          `No contributors returned for repository ${repo.name}`,
-        );
+  async refreshRepositoryContributors(
+    candidate: RepositoryEntity,
+  ): Promise<void> {
+    await this.runLocked(candidate.name, async (manager) => {
+      const repo = await manager.getRepository(RepositoryEntity).findOneBy({
+        id: candidate.id,
+        name: candidate.name,
+        isActive: true,
+        isArchived: false,
+      });
+      if (
+        !repo ||
+        repo.lastContributorRefreshAttemptAt?.getTime() !==
+          candidate.lastContributorRefreshAttemptAt?.getTime()
+      ) {
         return;
       }
 
-      const activeContributorIds: string[] = [];
+      await this.syncContributorsForRepository(repo, manager);
+    });
+  }
 
-      for (const gitContributor of gitContributors) {
-        if (!gitContributor.id) continue;
+  async syncContributorsForRepository(
+    repo: RepositoryEntity,
+    manager: EntityManager = this.repoRepository.manager,
+  ): Promise<void> {
+    this.logger.log(`Syncing contributors for repository ${repo.name}...`);
+    try {
+      await manager.getRepository(RepositoryEntity).update(repo.id, {
+        // Give overlapping runs a new marker even within the same millisecond.
+        lastContributorRefreshAttemptAt: () =>
+          'GREATEST(LOCALTIMESTAMP, "lastContributorRefreshAttemptAt" + INTERVAL \'1 millisecond\')',
+        updatedAt: () => '"updatedAt"',
+      });
+      const gitContributors =
+        await this.githubService.getRepoContributorSnapshot(
+          this.githubService.org,
+          repo.name,
+        );
 
-        const githubUserId = String(gitContributor.id);
-        const username = gitContributor.login;
-        const avatarUrl = gitContributor.avatar_url;
-        const profileUrl =
-          gitContributor.html_url || `https://github.com/${username}`;
-
-        let contributor = await this.contributorRepository.findOne({
-          where: { githubUserId },
+      const contributors = gitContributors
+        .map((entry) => ({
+          profile: {
+            githubUserId: String(entry.id),
+            username: entry.login,
+            avatarUrl: entry.avatar_url,
+            profileUrl: entry.html_url || `https://github.com/${entry.login}`,
+          },
+          contributionCount: entry.contributions,
+        }))
+        .sort((left, right) =>
+          left.profile.githubUserId.localeCompare(right.profile.githubUserId),
+        );
+      const githubUserIds = contributors.map(
+        ({ profile }) => profile.githubUserId,
+      );
+      const knownContributors = await manager
+        .getRepository(Contributor)
+        .findBy({
+          githubUserId: In(githubUserIds),
         });
+      const knownGithubIds = new Set(
+        knownContributors.map(({ githubUserId }) => githubUserId),
+      );
 
-        if (!contributor) {
-          contributor = this.contributorRepository.create({
-            githubUserId,
-            username,
-            avatarUrl,
-            profileUrl,
-          });
-
-          // Fetch detailed profile for new contributors to populate bio and displayName
+      for (const { profile } of contributors) {
+        if (!knownGithubIds.has(profile.githubUserId)) {
           try {
-            const profile =
-              await this.githubService.getPublicUserProfile(username);
-            contributor.displayName = profile.name || null;
-            contributor.bio = profile.bio || null;
+            const details = await this.githubService.getPublicUserProfile(
+              profile.username,
+            );
+            Object.assign(profile, {
+              displayName: details.name || null,
+              bio: details.bio || null,
+            });
           } catch (err) {
             this.logger.warn(
-              `Failed to fetch public profile for new contributor ${username}: ${err.message}`,
+              `Failed to fetch public profile for new contributor ${profile.username}: ${err.message}`,
             );
           }
-        } else {
-          // Update basic metadata for existing contributors
-          contributor.username = username;
-          contributor.avatarUrl = avatarUrl;
-          contributor.profileUrl = profileUrl;
         }
+      }
 
-        const savedContributor =
-          await this.contributorRepository.save(contributor);
-        activeContributorIds.push(savedContributor.id);
+      await manager.transaction(async (transaction) => {
+        const contributorRepository = transaction.getRepository(Contributor);
+        const links = transaction.getRepository(RepositoryContributor);
+        const relationships: Pick<
+          RepositoryContributor,
+          'repositoryId' | 'contributorId' | 'contributionCount'
+        >[] = [];
 
-        // Upsert repository-contributor relation
-        let repoContributor = await this.repoContributorRepository.findOne({
-          where: {
+        // Update contributor rows in a consistent order across repositories.
+        for (const { profile, contributionCount } of contributors) {
+          await contributorRepository.upsert(profile, ['githubUserId']);
+          const savedContributor = await contributorRepository.findOneByOrFail({
+            githubUserId: profile.githubUserId,
+          });
+          relationships.push({
             repositoryId: repo.id,
             contributorId: savedContributor.id,
-          },
-        });
-
-        if (!repoContributor) {
-          repoContributor = this.repoContributorRepository.create({
-            repositoryId: repo.id,
-            contributorId: savedContributor.id,
+            contributionCount,
           });
         }
 
-        repoContributor.contributionCount = gitContributor.contributions || 0;
-        await this.repoContributorRepository.save(repoContributor);
-      }
-
-      // Clean up drift (removed contributor relationships)
-      if (activeContributorIds.length > 0) {
-        await this.repoContributorRepository.delete({
-          repositoryId: repo.id,
-          contributorId: Not(In(activeContributorIds)),
-        });
-      } else {
-        await this.repoContributorRepository.delete({
-          repositoryId: repo.id,
-        });
-      }
+        if (relationships.length > 0) {
+          await links.upsert(relationships, ['repositoryId', 'contributorId']);
+          await links.delete({
+            repositoryId: repo.id,
+            contributorId: Not(
+              In(relationships.map(({ contributorId }) => contributorId)),
+            ),
+          });
+        } else {
+          await links.delete({ repositoryId: repo.id });
+        }
+      });
       this.logger.log(
-        `Successfully synced ${activeContributorIds.length} contributors for repo ${repo.name}.`,
+        `Successfully synced ${contributors.length} contributors for repo ${repo.name}.`,
       );
     } catch (error) {
       this.logger.error(
@@ -272,17 +298,18 @@ export class RepositorySyncService implements OnApplicationBootstrap {
         return;
       }
 
-      await this.runLocked(repoName, async () => {
+      await this.runLocked(repoName, async (manager) => {
+        const repository = manager.getRepository(RepositoryEntity);
         const githubRepoId = String(gitRepo.id);
-        let repo = await this.repoRepository.findOne({
+        let repo = await repository.findOne({
           where: { githubRepoId },
         });
 
         if (!repo) {
-          repo = this.repoRepository.create({ githubRepoId });
+          repo = repository.create({ githubRepoId });
         }
 
-        await this.saveRepositoryDataInternal(repo, gitRepo, source);
+        await this.saveRepositoryDataInternal(repo, gitRepo, source, manager);
       });
       this.logger.log(`Synchronized repository ${repoName} successfully.`);
     } catch (error) {
@@ -291,15 +318,16 @@ export class RepositorySyncService implements OnApplicationBootstrap {
         error.message,
       );
       try {
-        await this.runLocked(repoName, async () => {
-          const repo = await this.repoRepository.findOne({
+        await this.runLocked(repoName, async (manager) => {
+          const repository = manager.getRepository(RepositoryEntity);
+          const repo = await repository.findOne({
             where: { name: repoName },
           });
           if (repo) {
             repo.syncStatus = 'failed';
             repo.syncError = error.message;
             repo.reconciliationSource = source;
-            await this.repoRepository.save(repo);
+            await repository.save(repo);
           }
         });
       } catch (logErr) {
@@ -316,11 +344,12 @@ export class RepositorySyncService implements OnApplicationBootstrap {
     repoName: string,
     source: string = 'webhook',
   ): Promise<void> {
-    await this.runLocked(repoName, async () => {
+    await this.runLocked(repoName, async (manager) => {
+      const repository = manager.getRepository(RepositoryEntity);
       this.logger.log(
         `Soft-deleting (marking inactive) repository: ${repoName}`,
       );
-      const repo = await this.repoRepository.findOne({
+      const repo = await repository.findOne({
         where: { name: repoName },
       });
       if (repo) {
@@ -336,7 +365,7 @@ export class RepositorySyncService implements OnApplicationBootstrap {
           repo.lastReconciliationAt = new Date();
         }
 
-        await this.repoRepository.save(repo);
+        await repository.save(repo);
         this.logger.log(`Marked repository ${repoName} as inactive.`);
       } else {
         this.logger.log(

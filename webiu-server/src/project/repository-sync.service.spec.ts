@@ -18,6 +18,8 @@ describe('RepositorySyncService', () => {
     repoRepositoryMock = {
       count: jest.fn(),
       findOne: jest.fn(),
+      findOneBy: jest.fn(),
+      update: jest.fn(),
       create: jest.fn().mockImplementation((dto) => ({ ...dto })),
       save: jest
         .fn()
@@ -27,27 +29,34 @@ describe('RepositorySyncService', () => {
     };
 
     contributorRepositoryMock = {
-      findOne: jest.fn(),
-      create: jest.fn().mockImplementation((dto) => ({ ...dto })),
-      save: jest
+      findBy: jest.fn().mockResolvedValue([]),
+      findOneByOrFail: jest
         .fn()
-        .mockImplementation((obj) =>
-          Promise.resolve({ id: 'mock-contributor-uuid', ...obj }),
-        ),
+        .mockResolvedValue({ id: 'mock-contributor-uuid' }),
+      upsert: jest.fn(),
     };
 
     repoContributorRepositoryMock = {
-      findOne: jest.fn(),
-      create: jest.fn().mockImplementation((dto) => ({ ...dto })),
-      save: jest.fn().mockImplementation((obj) => Promise.resolve(obj)),
+      upsert: jest.fn(),
       delete: jest.fn(),
     };
+
+    const repositories = new Map<unknown, unknown>([
+      [RepositoryEntity, repoRepositoryMock],
+      [Contributor, contributorRepositoryMock],
+      [RepositoryContributor, repoContributorRepositoryMock],
+    ]);
+    const manager = {
+      getRepository: (entity: unknown) => repositories.get(entity),
+      transaction: jest.fn((callback) => callback(manager)),
+    };
+    repoRepositoryMock.manager = manager;
 
     githubServiceMock = {
       org: 'c2siorg',
       getAllOrgReposSorted: jest.fn(),
       getRepo: jest.fn(),
-      getRepoContributors: jest.fn().mockResolvedValue([]),
+      getRepoContributorSnapshot: jest.fn().mockResolvedValue([]),
       getPublicUserProfile: jest
         .fn()
         .mockResolvedValue({ name: 'Mock User', bio: 'Mock Bio' }),
@@ -59,14 +68,6 @@ describe('RepositorySyncService', () => {
         {
           provide: getRepositoryToken(RepositoryEntity),
           useValue: repoRepositoryMock,
-        },
-        {
-          provide: getRepositoryToken(Contributor),
-          useValue: contributorRepositoryMock,
-        },
-        {
-          provide: getRepositoryToken(RepositoryContributor),
-          useValue: repoContributorRepositoryMock,
         },
         {
           provide: GithubService,
@@ -160,6 +161,36 @@ describe('RepositorySyncService', () => {
   });
 
   describe('syncContributorsForRepository', () => {
+    it('preserves stored relationships when the contributor snapshot fails', async () => {
+      githubServiceMock.getRepoContributorSnapshot.mockRejectedValueOnce(
+        new Error('GitHub HTTP 503'),
+      );
+
+      await service.syncContributorsForRepository({
+        id: 'mock-repo-uuid',
+        name: 'repo-one',
+      } as RepositoryEntity);
+
+      expect(repoContributorRepositoryMock.delete).not.toHaveBeenCalled();
+      expect(repoRepositoryMock.update).toHaveBeenCalledWith(
+        'mock-repo-uuid',
+        expect.objectContaining({
+          lastContributorRefreshAttemptAt: expect.any(Function),
+        }),
+      );
+    });
+
+    it('clears links for a confirmed empty snapshot', async () => {
+      await service.syncContributorsForRepository({
+        id: 'mock-repo-uuid',
+        name: 'repo-one',
+      } as RepositoryEntity);
+
+      expect(repoContributorRepositoryMock.delete).toHaveBeenCalledWith({
+        repositoryId: 'mock-repo-uuid',
+      });
+    });
+
     it('should fetch contributors, upsert them, and save relationships', async () => {
       const mockRepo = {
         id: 'mock-repo-uuid',
@@ -175,36 +206,40 @@ describe('RepositorySyncService', () => {
         },
       ];
 
-      githubServiceMock.getRepoContributors.mockResolvedValue(
+      githubServiceMock.getRepoContributorSnapshot.mockResolvedValue(
         mockGitContributors,
       );
-      contributorRepositoryMock.findOne.mockResolvedValue(null); // New contributor
-      repoContributorRepositoryMock.findOne.mockResolvedValue(null); // New relationship
 
       await service.syncContributorsForRepository(mockRepo);
 
-      expect(githubServiceMock.getRepoContributors).toHaveBeenCalledWith(
+      expect(githubServiceMock.getRepoContributorSnapshot).toHaveBeenCalledWith(
         'c2siorg',
         'repo-one',
       );
-      expect(contributorRepositoryMock.findOne).toHaveBeenCalledWith({
-        where: { githubUserId: '999' },
-      });
       expect(githubServiceMock.getPublicUserProfile).toHaveBeenCalledWith(
         'contributor-1',
       );
-      expect(contributorRepositoryMock.create).toHaveBeenCalledWith({
-        githubUserId: '999',
-        username: 'contributor-1',
-        avatarUrl: 'url-1',
-        profileUrl: 'profile-1',
-      });
-      expect(contributorRepositoryMock.save).toHaveBeenCalled();
-      expect(repoContributorRepositoryMock.create).toHaveBeenCalledWith({
-        repositoryId: 'mock-repo-uuid',
-        contributorId: 'mock-contributor-uuid',
-      });
-      expect(repoContributorRepositoryMock.save).toHaveBeenCalled();
+      expect(contributorRepositoryMock.upsert).toHaveBeenCalledWith(
+        {
+          githubUserId: '999',
+          username: 'contributor-1',
+          avatarUrl: 'url-1',
+          profileUrl: 'profile-1',
+          displayName: 'Mock User',
+          bio: 'Mock Bio',
+        },
+        ['githubUserId'],
+      );
+      expect(repoContributorRepositoryMock.upsert).toHaveBeenCalledWith(
+        [
+          {
+            repositoryId: 'mock-repo-uuid',
+            contributorId: 'mock-contributor-uuid',
+            contributionCount: 15,
+          },
+        ],
+        ['repositoryId', 'contributorId'],
+      );
       expect(repoContributorRepositoryMock.delete).toHaveBeenCalled();
     });
 
@@ -223,24 +258,44 @@ describe('RepositorySyncService', () => {
         },
       ];
 
-      githubServiceMock.getRepoContributors.mockResolvedValue(
+      githubServiceMock.getRepoContributorSnapshot.mockResolvedValue(
         mockGitContributors,
       );
-      contributorRepositoryMock.findOne.mockResolvedValue({
-        id: 'mock-contributor-uuid',
-        username: 'contributor-1',
-      });
-      repoContributorRepositoryMock.findOne.mockResolvedValue({
-        repositoryId: 'mock-repo-uuid',
-        contributorId: 'mock-contributor-uuid',
-      });
+      contributorRepositoryMock.findBy.mockResolvedValue([
+        { githubUserId: '999' },
+      ]);
 
       await service.syncContributorsForRepository(mockRepo);
 
       expect(githubServiceMock.getPublicUserProfile).not.toHaveBeenCalled();
-      expect(contributorRepositoryMock.save).toHaveBeenCalled();
-      expect(repoContributorRepositoryMock.save).toHaveBeenCalled();
+      expect(contributorRepositoryMock.upsert).toHaveBeenCalledWith(
+        {
+          githubUserId: '999',
+          username: 'contributor-1',
+          avatarUrl: 'url-1-new',
+          profileUrl: 'profile-1',
+        },
+        ['githubUserId'],
+      );
+      expect(repoContributorRepositoryMock.upsert).toHaveBeenCalled();
     });
+  });
+
+  it('skips a contributor refresh after another sync has attempted it', async () => {
+    const candidate = {
+      id: 'mock-repo-uuid',
+      name: 'repo-one',
+      lastContributorRefreshAttemptAt: null,
+    } as RepositoryEntity;
+    repoRepositoryMock.findOneBy.mockResolvedValue({
+      ...candidate,
+      lastContributorRefreshAttemptAt: new Date('2026-12-13T00:00:00Z'),
+    });
+
+    await service.refreshRepositoryContributors(candidate);
+
+    expect(githubServiceMock.getRepoContributorSnapshot).not.toHaveBeenCalled();
+    expect(repoRepositoryMock.update).not.toHaveBeenCalled();
   });
 
   describe('syncSingleRepository', () => {
