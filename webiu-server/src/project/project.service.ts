@@ -13,6 +13,22 @@ import { AxiosError } from 'axios';
 const CACHE_TTL = 300; // 5 minutes
 const INSIGHTS_CACHE_TTL = 3600; // 1 hour
 
+export interface BeginnerIssue {
+  title: string;
+  url: string;
+  number: number;
+  repo: string;
+  labels: { name: string; color: string }[];
+  comments: number;
+  createdAt: string;
+}
+
+export interface BeginnerIssuesResponse {
+  /** Total matches on GitHub; `issues` holds at most the 100 newest. */
+  total: number;
+  issues: BeginnerIssue[];
+}
+
 export interface GithubRepo {
   name: string;
   description?: string;
@@ -412,6 +428,45 @@ export class ProjectService {
         (error as Error).message,
       );
       throw new InternalServerErrorException('Failed to search projects');
+    }
+  }
+
+  /**
+   * Open, unassigned, beginner-labelled issues across the org, newest first.
+   */
+  async getBeginnerIssues(): Promise<BeginnerIssuesResponse> {
+    const cacheKey = 'beginner_issues_list';
+    const cached = this.cacheService.get<BeginnerIssuesResponse>(cacheKey);
+    if (cached) return cached;
+
+    try {
+      const { total_count, items } =
+        await this.githubService.searchBeginnerIssues();
+
+      const issues: BeginnerIssue[] = items.map((item) => ({
+        title: item.title,
+        url: item.html_url,
+        number: item.number,
+        repo: String(item.repository_url || '')
+          .split('/')
+          .pop(),
+        labels: (item.labels || []).map((label) => ({
+          name: label.name,
+          color: label.color,
+        })),
+        comments: item.comments ?? 0,
+        createdAt: item.created_at,
+      }));
+
+      const result = { total: total_count, issues };
+      this.cacheService.set(cacheKey, result, CACHE_TTL);
+      return result;
+    } catch (error) {
+      this.logger.error(
+        'Error fetching beginner issues:',
+        error.response?.data || error.message,
+      );
+      throw new InternalServerErrorException('Failed to fetch beginner issues');
     }
   }
 
