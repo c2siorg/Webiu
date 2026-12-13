@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
@@ -9,6 +9,33 @@ import {
   ProjectResponse,
   Contributor,
 } from '../page/projects/project.model';
+
+export interface ProjectFilters {
+  language?: string;
+  topic?: string;
+}
+
+export interface FilterOption {
+  name: string;
+  count: number;
+}
+
+export interface ProjectFilterOptions {
+  languages: FilterOption[];
+  topics: FilterOption[];
+}
+
+/** Adds the set filters to the params (unset ones are left out). */
+function withFilters(params: HttpParams, filters: ProjectFilters): HttpParams {
+  let result = params;
+  if (filters.language) result = result.set('language', filters.language);
+  if (filters.topic) result = result.set('topic', filters.topic);
+  return result;
+}
+
+function filtersKey(filters: ProjectFilters): string {
+  return `${filters.language ?? ''}_${filters.topic ?? ''}`;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -20,13 +47,22 @@ export class ProjectCacheService {
   /**
    * Fetches a paginated list of projects from the backend, using client-side cache.
    */
-  getProjects(page = 1, limit = 10): Observable<ProjectResponse> {
-    const cacheKey = `projects_${page}_${limit}`;
+  getProjects(
+    page = 1,
+    limit = 10,
+    filters: ProjectFilters = {},
+  ): Observable<ProjectResponse> {
+    const cacheKey = `projects_${page}_${limit}_${filtersKey(filters)}`;
     if (this.cache.has(cacheKey)) {
       return of(this.cache.get(cacheKey));
     }
+    const params = withFilters(
+      new HttpParams().set('page', page).set('limit', limit),
+      filters,
+    );
     return this.http.get<ProjectResponse>(
-      `${environment.serverUrl}/api/v1/projects?page=${page}&limit=${limit}`,
+      `${environment.serverUrl}/api/v1/projects`,
+      { params },
     ).pipe(
       tap((res) => this.cache.set(cacheKey, res))
     );
@@ -84,13 +120,34 @@ export class ProjectCacheService {
     query: string,
     page = 1,
     limit = 10,
+    filters: ProjectFilters = {},
   ): Observable<ProjectResponse> {
-    const cacheKey = `projects_search_${query}_${page}_${limit}`;
+    const cacheKey = `projects_search_${query}_${page}_${limit}_${filtersKey(filters)}`;
     if (this.cache.has(cacheKey)) {
       return of(this.cache.get(cacheKey));
     }
+    const params = withFilters(
+      new HttpParams().set('q', query).set('page', page).set('limit', limit),
+      filters,
+    );
     return this.http.get<ProjectResponse>(
-      `${environment.serverUrl}/api/v1/projects/search?q=${encodeURIComponent(query)}&page=${page}&limit=${limit}`,
+      `${environment.serverUrl}/api/v1/projects/search`,
+      { params },
+    ).pipe(
+      tap((res) => this.cache.set(cacheKey, res))
+    );
+  }
+
+  /**
+   * Languages and topics used across the org's repositories, with counts.
+   */
+  getProjectFilters(): Observable<ProjectFilterOptions> {
+    const cacheKey = 'project_filters';
+    if (this.cache.has(cacheKey)) {
+      return of(this.cache.get(cacheKey));
+    }
+    return this.http.get<ProjectFilterOptions>(
+      `${environment.serverUrl}/api/v1/projects/filters`,
     ).pipe(
       tap((res) => this.cache.set(cacheKey, res))
     );

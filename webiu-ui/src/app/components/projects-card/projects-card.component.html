@@ -49,7 +49,16 @@
         @if (topics && topics.length > 0) {
           <div class="projects__card__topics-row">
             @for (tag of topics; track tag) {
-              <span class="projects__card__topic-tag">{{ tag }}</span>
+              <button
+                type="button"
+                class="projects__card__topic-tag"
+                [class.projects__card__topic-tag--active]="isActiveTopic(tag)"
+                [attr.aria-pressed]="isActiveTopic(tag)"
+                [attr.aria-label]="'Show projects tagged ' + tag"
+                (click)="selectTopic(tag, $event)"
+              >
+                {{ tag }}
+              </button>
             }
           </div>
         }

@@ -8,7 +8,17 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ProjectService } from './project.service';
+import { ProjectService, ProjectFilters } from './project.service';
+
+/** Trims a filter value, caps it at 50 characters and drops it when empty. */
+function filterParam(value?: string): string | undefined {
+  const trimmed = (value ?? '').trim().slice(0, 50);
+  return trimmed || undefined;
+}
+
+function toFilters(language?: string, topic?: string): ProjectFilters {
+  return { language: filterParam(language), topic: filterParam(topic) };
+}
 import { RepositorySyncService } from './repository-sync.service';
 import { AdminGuard } from '../auth/guards/admin.guard';
 
@@ -32,13 +42,19 @@ export class ProjectController {
   async getAllProjects(
     @Query('page') page: string = '1',
     @Query('limit') limit: string = '10',
+    @Query('language') language?: string,
+    @Query('topic') topic?: string,
   ) {
     const pageNum = Math.max(1, parseInt(page as any, 10) || 1);
     const limitNum = Math.min(
       100,
       Math.max(1, parseInt(limit as any, 10) || 10),
     );
-    return this.projectService.getAllProjects(pageNum, limitNum);
+    return this.projectService.getAllProjects(
+      pageNum,
+      limitNum,
+      toFilters(language, topic),
+    );
   }
 
   /**
@@ -52,6 +68,8 @@ export class ProjectController {
     @Query('q') query: string,
     @Query('page') page: string = '1',
     @Query('limit') limit: string = '10',
+    @Query('language') language?: string,
+    @Query('topic') topic?: string,
   ) {
     if (!query) {
       return { total: 0, page: 1, limit: 10, repositories: [] };
@@ -62,7 +80,23 @@ export class ProjectController {
       100,
       Math.max(1, parseInt(limit as any, 10) || 10),
     );
-    return this.projectService.searchProjects(query, pageNum, limitNum);
+    return this.projectService.searchProjects(
+      query,
+      pageNum,
+      limitNum,
+      toFilters(language, topic),
+    );
+  }
+
+  /**
+   * GET /api/v1/projects/filters
+   * Languages and topics used across the org, with repo counts.
+   * Must be declared before :name to avoid being captured by the wildcard.
+   */
+  @Get('filters')
+  @Header('Cache-Control', 'public, max-age=300')
+  async getProjectFilters() {
+    return this.projectService.getProjectFilters();
   }
 
   @Get('tech-stack/:repo')

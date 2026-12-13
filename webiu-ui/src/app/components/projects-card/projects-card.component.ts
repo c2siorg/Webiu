@@ -1,4 +1,11 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnInit,
+  Output,
+  inject,
+} from '@angular/core';
 import { RouterModule } from '@angular/router';
 
 import { HttpClient } from '@angular/common/http';
@@ -29,6 +36,10 @@ export class ProjectsCardComponent implements OnInit {
   @Input() forks = 0;
   @Input() size = 0;
   @Input() license = '';
+  /** The topic currently used as a filter, highlighted on the card. */
+  @Input() activeTopic = '';
+  /** Emits a topic when its tag is clicked, so the page can filter by it. */
+  @Output() topicSelected = new EventEmitter<string>();
 
   issueCount = 0;
   pullRequestCount = 0;
@@ -91,6 +102,17 @@ export class ProjectsCardComponent implements OnInit {
     return this.description.length > 100
       ? `${this.description.slice(0, 100)}...`
       : this.description;
+  }
+
+  selectTopic(topic: string, event: Event): void {
+    event.stopPropagation();
+    this.topicSelected.emit(topic);
+  }
+
+  isActiveTopic(topic: string): boolean {
+    return (
+      !!this.activeTopic && topic.toLowerCase() === this.activeTopic.toLowerCase()
+    );
   }
 
   getLanguageColor(lang?: string): string {

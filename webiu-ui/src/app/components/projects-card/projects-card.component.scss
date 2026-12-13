@@ -269,6 +269,9 @@
 
 .projects__card__topic-tag {
   display: inline-flex;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: inherit;
   align-items: center;
   padding: 4px 10px;
   background: var(--surface-raised);
@@ -304,4 +307,15 @@
   .git-btn {
     svg path { fill: #07090D; }
   }
+}
+
+.projects__card__topic-tag--active {
+  border-color: var(--accent-purple);
+  background: var(--accent-purple-dim);
+  color: var(--accent-purple);
+}
+
+.projects__card__topic-tag:focus-visible {
+  outline: 2px solid var(--accent-purple);
+  outline-offset: 2px;
 }

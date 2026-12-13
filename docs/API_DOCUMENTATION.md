@@ -17,6 +17,7 @@ All responses are formatted in JSON. Endpoints are divided into public clientsid
 2. [Project & Repository Endpoints](#2-project--repository-endpoints)
    * [GET /api/v1/projects](#get-apiv1projects)
    * [GET /api/v1/projects/search](#get-apiv1projectssearch)
+   * [GET /api/v1/projects/filters](#get-apiv1projectsfilters)
    * [GET /api/v1/projects/tech-stack/:repo](#get-apiv1projectstech-stackrepo)
    * [GET /api/v1/projects/:name](#get-apiv1projectsname)
    * [GET /api/v1/projects/:name/insights](#get-apiv1projectsnameinsights)
@@ -125,6 +126,10 @@ These endpoints serve data regarding GitHub repositories, backed by the PostgreS
 * **Query Parameters**:
   * `page` (optional): Page number (default: `1`)
   * `limit` (optional): Items per page (default: `10`, max `100`)
+  * `language` (optional): Only repositories whose primary language matches, case-insensitive (e.g. `TypeScript`).
+  * `topic` (optional): Only repositories tagged with this GitHub topic, case-insensitive (e.g. `gsoc`).
+  * Filters are applied before pagination, so `total` is the number of matching repositories. Values are trimmed and capped at 50 characters, and an empty value is ignored.
+* **Example**: `GET /api/v1/projects?language=Python&topic=gsoc&page=1&limit=9`
 * **Success Response (200 OK)**:
   ```json
   {
@@ -153,8 +158,30 @@ These endpoints serve data regarding GitHub repositories, backed by the PostgreS
 * **Query Parameters**:
   * `q` (required): Search keyword (matches name or description).
   * `page`/`limit` (optional): Pagination modifiers.
+  * `language` (optional): Only repositories whose primary language matches, case-insensitive (e.g. `TypeScript`).
+  * `topic` (optional): Only repositories tagged with this GitHub topic, case-insensitive (e.g. `gsoc`).
+  * Filters are applied before pagination, so `total` is the number of matching repositories. Values are trimmed and capped at 50 characters, and an empty value is ignored.
 * **Success Response (200 OK)**:
   * Returns a paginated list of matching repository profiles.
+
+### `GET /api/v1/projects/filters`
+* **Access**: Public
+* **Cache**: `Cache-Control: public, max-age=300`
+* **Purpose**: Languages and topics used across the organization's repositories, with how many repositories use each, most common first. Feeds the filter dropdowns on the Projects page.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "languages": [
+      { "name": "TypeScript", "count": 8 },
+      { "name": "Python", "count": 5 }
+    ],
+    "topics": [
+      { "name": "gsoc", "count": 6 },
+      { "name": "machine-learning", "count": 3 }
+    ]
+  }
+  ```
+* **Error Response (500)**: `{ "statusCode": 500, "message": "Failed to load project filters" }`
 
 ### `GET /api/v1/projects/tech-stack/:repo`
 * **Access**: Public

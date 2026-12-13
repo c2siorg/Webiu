@@ -49,7 +49,7 @@
 
 | Feature | Description |
 | :--- | :--- |
-| **Project Dashboard** | Browse all repositories with real-time stats (stars, forks, languages, open issues, and PR counts). |
+| **Project Dashboard** | Browse all repositories with real-time stats (stars, forks, languages, open issues, and PR counts). Filter by language or topic, or click a topic tag on a card. |
 | **Beginner-Friendly Issues** | The Opportunities page lists open, unassigned issues labelled as beginner friendly across all repositories, filterable by repository. |
 | **Contributor Leaderboards** | View aggregated contribution statistics across all repositories in the organization. |
 | **Contributor Search** | Query by GitHub username to view individual issues and pull requests inside the organization. |
@@ -237,7 +237,8 @@ A quick overview of key REST routes:
 | `POST` | `/auth/login` | Public | Login admin & set HttpOnly session cookie |
 | `POST` | `/auth/logout` | Public | Clear admin session cookie |
 | `GET` | `/auth/me` | Public | Check if current session cookie is valid |
-| `GET` | `/api/v1/projects` | Public | Get cached list of org repositories |
+| `GET` | `/api/v1/projects` | Public | Get cached list of org repositories (optional `language` and `topic` filters) |
+| `GET` | `/api/v1/projects/filters` | Public | Languages and topics used across the org, with counts |
 | `GET` | `/api/v1/issues/beginner` | Public | Open, unassigned beginner-friendly issues across the org |
 | `GET` | `/api/v1/contributor/contributors` | Public | Retrieve contributor leaderboard data |
 | `GET` | `/api/v1/contributor/stats/:username` | Public | Fetch contributor's issues and PR stats |

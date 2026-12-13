@@ -20,6 +20,57 @@
         </div>
         <button class="search-btn" (click)="onSearch()">Search</button>
       </div>
+
+      @if (languageOptions.length > 0 || topicOptions.length > 0) {
+        <div class="filter-row">
+          @if (languageOptions.length > 0) {
+            <label class="filter-field">
+              <span class="filter-label">Language</span>
+              <select class="filter-select" aria-label="Filter by language"
+                (change)="onLanguageChange($event)">
+                <option value="" [selected]="!selectedLanguage">All languages</option>
+                @for (option of languageOptions; track option.name) {
+                  <option [value]="option.name" [selected]="option.name === selectedLanguage">
+                    {{ option.name }} ({{ option.count }})
+                  </option>
+                }
+              </select>
+            </label>
+          }
+          @if (topicOptions.length > 0) {
+            <label class="filter-field">
+              <span class="filter-label">Topic</span>
+              <select class="filter-select" aria-label="Filter by topic"
+                (change)="onTopicChange($event)">
+                <option value="" [selected]="!selectedTopic">All topics</option>
+                @for (option of topicOptions; track option.name) {
+                  <option [value]="option.name" [selected]="option.name === selectedTopic">
+                    {{ option.name }} ({{ option.count }})
+                  </option>
+                }
+              </select>
+            </label>
+          }
+        </div>
+      }
+
+      @if (hasActiveFilters) {
+        <div class="active-filters" aria-live="polite">
+          @if (selectedLanguage) {
+            <button type="button" class="filter-chip" (click)="clearLanguage()"
+              [attr.aria-label]="'Remove language filter ' + selectedLanguage">
+              Language: {{ selectedLanguage }} <span aria-hidden="true">×</span>
+            </button>
+          }
+          @if (selectedTopic) {
+            <button type="button" class="filter-chip" (click)="clearTopic()"
+              [attr.aria-label]="'Remove topic filter ' + selectedTopic">
+              Topic: {{ selectedTopic }} <span aria-hidden="true">×</span>
+            </button>
+          }
+          <button type="button" class="clear-filters" (click)="clearFilters()">Clear all</button>
+        </div>
+      }
     </div>
 
     @if (isLoading) {
@@ -40,12 +91,19 @@
           [forks]="project.forks_count"
           [size]="project.size"
           [license]="project.license?.spdx_id || ''"
+          [activeTopic]="selectedTopic"
+          (topicSelected)="onTopicSelected($event)"
           appRevealOnScroll [direction]="i % 3 === 0 ? 'left' : (i % 3 === 2 ? 'right' : 'center')" [revealDelay]="(i % 3) * 120"></app-projects-card>
         }
       } @else {
         <div class="no-projects-found">
           <p class="no-projects-title">No projects found</p>
-          <p class="no-projects-desc">Please enter a valid project name or check back later.</p>
+          @if (hasActiveFilters) {
+            <p class="no-projects-desc">No projects match these filters.</p>
+            <button type="button" class="clear-filters" (click)="clearFilters()">Clear filters</button>
+          } @else {
+            <p class="no-projects-desc">Please enter a valid project name or check back later.</p>
+          }
         </div>
       }
     }

@@ -5,7 +5,11 @@ import { ProjectsCardComponent } from '../../components/projects-card/projects-c
 import { Project, ProjectResponse } from './project.model';
 import { FormsModule } from '@angular/forms';
 import { LoadingSpinnerComponent } from '../../shared/loading-spinner/loading-spinner.component';
-import { ProjectCacheService } from 'src/app/services/project-cache.service';
+import {
+  FilterOption,
+  ProjectCacheService,
+  ProjectFilters,
+} from 'src/app/services/project-cache.service';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RevealOnScrollDirective } from '../../shared/reveal-on-scroll.directive';
 
@@ -31,6 +35,10 @@ export class ProjectsComponent implements OnInit {
   totalPages = 1;
   serverTotal = 0;
   searchError: string | null = null;
+  selectedLanguage = '';
+  selectedTopic = '';
+  languageOptions: FilterOption[] = [];
+  topicOptions: FilterOption[] = [];
 
   private metaService = inject(Meta);
   private destroyRef = inject(DestroyRef);
@@ -52,7 +60,99 @@ export class ProjectsComponent implements OnInit {
     });
 
     this.fetchCurrentPage();
+    this.loadFilterOptions();
+  }
 
+  get filters(): ProjectFilters {
+    return {
+      language: this.selectedLanguage || undefined,
+      topic: this.selectedTopic || undefined,
+    };
+  }
+
+  get hasActiveFilters(): boolean {
+    return !!(this.selectedLanguage || this.selectedTopic);
+  }
+
+  /** Fills the language/topic dropdowns. The page works without them. */
+  private loadFilterOptions(): void {
+    this.projectCacheService
+      .getProjectFilters()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (options) => {
+          this.languageOptions = options?.languages ?? [];
+          this.topicOptions = options?.topics ?? [];
+        },
+        error: () => {
+          this.languageOptions = [];
+          this.topicOptions = [];
+        },
+      });
+  }
+
+  onLanguageChange(event: Event): void {
+    this.selectedLanguage = (event.target as HTMLSelectElement).value;
+    this.applyFilters();
+  }
+
+  onTopicChange(event: Event): void {
+    this.selectedTopic = (event.target as HTMLSelectElement).value;
+    this.applyFilters();
+  }
+
+  /** Called when a topic tag on a card is clicked; clicking it again clears it. */
+  onTopicSelected(topic: string): void {
+    this.selectedTopic =
+      this.selectedTopic.toLowerCase() === topic.toLowerCase() ? '' : topic;
+    this.applyFilters();
+  }
+
+  clearLanguage(): void {
+    this.selectedLanguage = '';
+    this.applyFilters();
+  }
+
+  clearTopic(): void {
+    this.selectedTopic = '';
+    this.applyFilters();
+  }
+
+  clearFilters(): void {
+    this.selectedLanguage = '';
+    this.selectedTopic = '';
+    this.applyFilters();
+  }
+
+  private applyFilters(): void {
+    this.currentPage = 1;
+    this.fetchCurrentPage();
+  }
+
+  /** Same matching as the server, used on the static fallback data. */
+  private matchesFilters(project: Project): boolean {
+    const language = this.selectedLanguage.toLowerCase();
+    const topic = this.selectedTopic.toLowerCase();
+    if (language && (project.language || '').toLowerCase() !== language) {
+      return false;
+    }
+    if (topic && !(project.topics || []).some((t) => t.toLowerCase() === topic)) {
+      return false;
+    }
+    return true;
+  }
+
+  /** Shows one page of the static fallback data, with filters applied. */
+  private showFallbackPage(data: ProjectResponse): void {
+    const matching = data.repositories.filter((p) => this.matchesFilters(p));
+    this.serverTotal = matching.length;
+    const start = (this.currentPage - 1) * this.projectsPerPage;
+    this.displayProjects = matching.slice(start, start + this.projectsPerPage);
+    this.totalPages = Math.max(
+      1,
+      Math.ceil(this.serverTotal / this.projectsPerPage),
+    );
+    this.isLoading = false;
   }
 
   onSearch(term?: string): void {
@@ -76,10 +176,12 @@ export class ProjectsComponent implements OnInit {
         this.searchTerm,
         this.currentPage,
         this.projectsPerPage,
+        this.filters,
       )
       : this.projectCacheService.getProjects(
         this.currentPage,
         this.projectsPerPage,
+        this.filters,
       );
 
     request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -98,32 +200,12 @@ export class ProjectsComponent implements OnInit {
           // When the backend is down, we fall back to loading the local static projects.json backup.
           // We cache it locally to avoid repeatedly downloading the full dataset on every page change.
           if (this.fallbackData) {
-            this.serverTotal = this.fallbackData.total;
-            const start = (this.currentPage - 1) * this.projectsPerPage;
-            this.displayProjects = this.fallbackData.repositories.slice(
-              start,
-              start + this.projectsPerPage,
-            );
-            this.totalPages = Math.max(
-              1,
-              Math.ceil(this.serverTotal / this.projectsPerPage),
-            );
-            this.isLoading = false;
+            this.showFallbackPage(this.fallbackData);
           } else {
             this.projectCacheService.getFallbackProjects().subscribe({
               next: (data: ProjectResponse) => {
                 this.fallbackData = data;
-                this.serverTotal = data.total;
-                const start = (this.currentPage - 1) * this.projectsPerPage;
-                this.displayProjects = data.repositories.slice(
-                  start,
-                  start + this.projectsPerPage,
-                );
-                this.totalPages = Math.max(
-                  1,
-                  Math.ceil(this.serverTotal / this.projectsPerPage),
-                );
-                this.isLoading = false;
+                this.showFallbackPage(data);
               },
               error: () => {
                 this.displayProjects = [];
