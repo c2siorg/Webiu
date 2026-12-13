@@ -9,6 +9,7 @@ import { printWelcomeBanner, printLiveSummaryCard, printFinalVictoryScreen } fro
 import { StepLogger } from '../utils/step-logger';
 import { WEBIU_REPO, WEBIU_BRANCH, ALL_NAVBAR_SECTIONS } from '../constants';
 
+const REQUIRED_GITHUB_ENV = ['GITHUB_ACCESS_TOKEN', 'GITHUB_WEBHOOK_SECRET'] as const;
 
 function replaceOrThrow(
   content: string,
@@ -224,6 +225,7 @@ export async function initCommand(options: { name?: string }) {
         `DATABASE_SSL=false`,
         `JWT_SECRET="${jwtSecret}"`,
         `GITHUB_ORG_NAME="${githubOrg}"`,
+        ...REQUIRED_GITHUB_ENV.map((key) => `${key}=`),
         `ADMIN_USERNAME="${adminUsername}"`,
         `ADMIN_PASSWORD="${adminPassword}"`,
         `ORG_NAME="${orgName}"`,
@@ -448,14 +450,15 @@ export class AppConfigService {
         }
       }
 
-      // 4. Patch hero-noise-background.component.ts for Three.js theme lighting
+      // 4. Patch older templates that do not read the theme accent yet.
       const heroNoiseTsPath = path.join(targetUiDir, 'components', 'hero-noise-background', 'hero-noise-background.component.ts');
       if (await fs.pathExists(heroNoiseTsPath)) {
-        let heroTs = await fs.readFile(heroNoiseTsPath, 'utf-8');
-        heroTs = replaceOrThrow(
-          heroTs,
-          /this\.ambientLight\.color\.setHex\(0x4c1d95\);[\s\S]*?this\.light4\.color\.setHex\(0xd946ef\);/,
-          `const computedStyle = getComputedStyle(document.documentElement);
+        const heroTs = await fs.readFile(heroNoiseTsPath, 'utf-8');
+        if (!heroTs.includes("getPropertyValue('--theme-accent')")) {
+          const patchedHeroTs = replaceOrThrow(
+            heroTs,
+            /this\.ambientLight\.color\.setHex\(0x4c1d95\);[\s\S]*?this\.light4\.color\.setHex\(0xd946ef\);/,
+            `const computedStyle = getComputedStyle(document.documentElement);
       const accentStr = computedStyle.getPropertyValue('--theme-accent').trim() || '${themeAccent}';
       const themeAccentColor = new THREE.Color(accentStr);
       this.material.color.copy(themeAccentColor);
@@ -465,10 +468,11 @@ export class AppConfigService {
       this.light2.color.copy(themeAccentColor);
       this.light3.color.setHex(0x10b981);
       this.light4.color.copy(themeAccentColor);`,
-          heroNoiseTsPath,
-          'default Three.js lighting in hero-noise-background.component.ts',
-        );
-        await fs.writeFile(heroNoiseTsPath, heroTs);
+            heroNoiseTsPath,
+            'default Three.js lighting in hero-noise-background.component.ts',
+          );
+          await fs.writeFile(heroNoiseTsPath, patchedHeroTs);
+        }
       }
 
       // 5. Patch app.component.ts to initialize AppConfigService
@@ -653,6 +657,13 @@ export class AppConfigService {
     stepLogger.startStep('Finalizing project scaffolding setup');
     stepLogger.succeedStep(`Project "${projectName}" scaffolded successfully!`);
 
+    const missingGithubEnv = REQUIRED_GITHUB_ENV.filter(
+      (key) => !process.env[key]?.trim(),
+    );
+    const blankGithubEnv = missingGithubEnv.filter(
+      (key) => process.env[key] !== undefined,
+    );
+
     // ── Print Grand Victory Screen ──────────────────────────────────────────
     printFinalVictoryScreen({
       projectName,
@@ -660,6 +671,8 @@ export class AppConfigService {
       themeAccent,
       dbStrategy,
       navbarSections,
+      missingGithubEnv,
+      blankGithubEnv,
     });
 
     // ── Optional: auto-install dependencies ──────────────────────────────────
@@ -670,6 +683,7 @@ export class AppConfigService {
 
     if (shouldInstall) {
       await runInstall(projectDir);
+      if (missingGithubEnv.length > 0) return;
 
       // ── Optional: auto-start dev servers ─────────────────────────────────
       const shouldStart = await confirm({

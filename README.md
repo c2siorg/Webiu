@@ -75,6 +75,8 @@ cd webiu-server && npm install && cd ../webiu-ui && npm install && cd ..
 
 ### Step 5: Start Local Development Servers
 
+Set the GitHub access token and webhook secret as `GITHUB_ACCESS_TOKEN` and `GITHUB_WEBHOOK_SECRET` in `webiu-server/.env`, or export them in the shell before starting the app. Unset any blank shell exports for these variables before using the values in the file.
+
 Launch both frontend and backend development servers concurrently:
 
 ```bash
