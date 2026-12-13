@@ -37,6 +37,7 @@
     "chalk": "^4.1.2",
     "commander": "^13.1.0",
     "concurrently": "^9.1.2",
+    "dotenv": "16.4.5",
     "execa": "^5.1.1",
     "figlet": "^1.11.4",
     "fs-extra": "^11.3.0",

@@ -176,7 +176,7 @@ Runs a Homebrew-style (`brew doctor`) self-diagnostic audit of your system and w
 - **Webiu Workspace**: Validates `webiu-server`, `webiu-ui`, and root `.env`.
 - **Framework Diagnostics**: Detects Angular (`@angular/core`) and NestJS (`@nestjs/core`) framework versions.
 - **PostgreSQL Connectivity**: Probes database port (`5433` or parsed connection string) via TCP socket.
-- **Environment & Secrets**: Validates `JWT_SECRET`, default admin credentials, and checks if `GITHUB_TOKEN` is present.
+- **Environment & Secrets**: Checks for default admin credentials and reports missing or placeholder values for `GITHUB_ACCESS_TOKEN` and `GITHUB_WEBHOOK_SECRET` as errors.
 
 If issues are found, `webiu doctor` displays a clean remediation guide with exact steps to resolve warnings (`⚠`) and errors (`✘`).
 

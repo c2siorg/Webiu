@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs-extra';
 import net from 'net';
 import execa from 'execa';
+import { parse as parseEnv } from 'dotenv';
 import { printCompactHeader } from '../utils/banner';
 
 interface DiagnosticResult {
@@ -11,6 +12,19 @@ interface DiagnosticResult {
   message: string;
   fix?: string;
 }
+
+const githubEnvChecks = [
+  {
+    key: 'GITHUB_ACCESS_TOKEN',
+    title: 'GitHub API Authentication',
+    placeholders: ['your_github_access_token', 'your_github_token', 'your_token', 'ghp_...'],
+  },
+  {
+    key: 'GITHUB_WEBHOOK_SECRET',
+    title: 'GitHub Webhook Secret',
+    placeholders: ['your_github_webhook_secret', 'your_webhook_secret'],
+  },
+];
 
 function probePort(port: number, host = '127.0.0.1', timeout = 1200): Promise<boolean> {
   return new Promise((resolve) => {
@@ -158,10 +172,13 @@ export async function doctorCommand() {
     let dbHost = 'localhost';
     let dbPort = 5433;
     const serverEnvPath = path.join(serverDir, '.env');
-    const targetEnvPath = await fs.pathExists(serverEnvPath) ? serverEnvPath : envPath;
+    const hasServerEnv = await fs.pathExists(serverEnvPath);
+    const targetEnvPath = hasServerEnv ? serverEnvPath : envPath;
+    const envContent = await fs.pathExists(targetEnvPath)
+      ? await fs.readFile(targetEnvPath, 'utf-8')
+      : undefined;
 
-    if (await fs.pathExists(targetEnvPath)) {
-      const envContent = await fs.readFile(targetEnvPath, 'utf-8');
+    if (envContent !== undefined) {
       const dbMatch = envContent.match(/^DATABASE_URL="?([^"\n]+)"?/m);
       if (dbMatch) {
         const parsed = parseDatabaseUrl(dbMatch[1]);
@@ -189,9 +206,7 @@ export async function doctorCommand() {
     }
 
     // 8. Environment & Security Config Verification
-    if (await fs.pathExists(targetEnvPath)) {
-      const envContent = await fs.readFile(targetEnvPath, 'utf-8');
-      
+    if (envContent !== undefined) {
       const adminPassMatch = envContent.match(/^ADMIN_PASSWORD="?([^"\n]+)"?/m);
       if (adminPassMatch && adminPassMatch[1] === 'admin') {
         results.push({
@@ -207,22 +222,27 @@ export async function doctorCommand() {
           message: 'Custom admin credentials configured',
         });
       }
+    }
 
-      const ghTokenMatch = envContent.match(/^GITHUB_TOKEN="?([^"\n]+)"?/m);
-      if (!ghTokenMatch || !ghTokenMatch[1] || ghTokenMatch[1].includes('your_token')) {
-        results.push({
-          title: 'GitHub API Authentication',
-          status: 'warn',
-          message: 'GitHub API Token missing (rate limits may apply to research data)',
-          fix: 'Add GITHUB_TOKEN="ghp_..." to webiu-server/.env to increase rate limits',
-        });
-      } else {
-        results.push({
-          title: 'GitHub API Authentication',
-          status: 'ok',
-          message: 'GitHub Personal Access Token configured',
-        });
+    // The backend reads its own .env, with exported shell values taking priority.
+    const serverEnv = parseEnv(hasServerEnv ? envContent ?? '' : '');
+    for (const { key, title, placeholders } of githubEnvChecks) {
+      const shellValue = process.env[key];
+      const value = (shellValue ?? serverEnv[key])?.trim();
+
+      if (value && !placeholders.includes(value.toLowerCase())) {
+        results.push({ title, status: 'ok', message: `${key} is configured` });
+        continue;
       }
+
+      results.push({
+        title,
+        status: 'error',
+        message: `${key} is required at startup and is missing or set to a placeholder`,
+        fix: shellValue === undefined
+          ? `Set ${key} in webiu-server/.env`
+          : `Unset or replace ${key} in your shell. If unset, set it in webiu-server/.env`,
+      });
     }
 
   } else {
