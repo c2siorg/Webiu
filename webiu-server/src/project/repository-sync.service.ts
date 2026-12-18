@@ -1,7 +1,7 @@
 import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, Not } from 'typeorm';
-import { GithubService } from '../github/github.service';
+import { GithubRepo, GithubService } from '../github/github.service';
 import { Repository as RepositoryEntity } from '../database/entities/repository.entity';
 import { Contributor } from '../database/entities/contributor.entity';
 import { RepositoryContributor } from '../database/entities/repository-contributor.entity';
@@ -22,14 +22,14 @@ export class RepositorySyncService implements OnApplicationBootstrap {
 
   private async runLocked<T>(
     repoName: string,
-    fn: () => Promise<T>,
+    fn: (repository: Repository<RepositoryEntity>) => Promise<T>,
   ): Promise<T> {
-    const lockId = this.getLockId(repoName);
+    const lockId = this.getLockId(repoName.toLowerCase());
     if (
       !this.repoRepository.manager ||
       !this.repoRepository.manager.connection
     ) {
-      return await fn();
+      return await fn(this.repoRepository);
     }
     const queryRunner =
       this.repoRepository.manager.connection.createQueryRunner();
@@ -42,7 +42,7 @@ export class RepositorySyncService implements OnApplicationBootstrap {
       await queryRunner.query('SELECT pg_advisory_lock($1)', [lockId]);
       this.logger.log(`Advisory lock acquired for repository: ${repoName}`);
 
-      return await fn();
+      return await fn(queryRunner.manager.getRepository(RepositoryEntity));
     } finally {
       try {
         await queryRunner.query('SELECT pg_advisory_unlock($1)', [lockId]);
@@ -94,11 +94,34 @@ export class RepositorySyncService implements OnApplicationBootstrap {
     }
   }
 
-  async saveRepositoryDataInternal(
+  private async saveRepositoryDataInternal(
+    repository: Repository<RepositoryEntity>,
     repo: RepositoryEntity,
-    gitRepo: any,
+    gitRepo: GithubRepo,
     source: string,
   ): Promise<RepositoryEntity> {
+    const nameOwner = await repository.findOneBy({
+      name: gitRepo.name,
+      isActive: true,
+    });
+    const previousOwner =
+      nameOwner && nameOwner.githubRepoId !== repo.githubRepoId
+        ? nameOwner
+        : null;
+
+    if (previousOwner) {
+      const current = await this.githubService.getRepo(gitRepo.name, true);
+      if (
+        !current ||
+        String(current.id) !== repo.githubRepoId ||
+        current.name !== gitRepo.name
+      ) {
+        throw new Error(
+          `Could not confirm GitHub repository ${repo.githubRepoId} owns ${gitRepo.name}`,
+        );
+      }
+      gitRepo = current;
+    }
     repo.name = gitRepo.name;
     repo.description = gitRepo.description;
     repo.homepage = gitRepo.homepage;
@@ -120,8 +143,23 @@ export class RepositorySyncService implements OnApplicationBootstrap {
       repo.lastReconciliationAt = new Date();
     }
 
-    const savedRepo = await this.repoRepository.save(repo);
-    await this.syncContributorsForRepository(savedRepo);
+    const savedRepo = previousOwner
+      ? await repository.manager.transaction(async (manager) => {
+          const repositories = manager.getRepository(RepositoryEntity);
+          await repositories.update(
+            {
+              githubRepoId: previousOwner.githubRepoId,
+              name: previousOwner.name,
+              isActive: true,
+            },
+            this.inactiveRepositoryFields(source),
+          );
+          return repositories.save(repo);
+        })
+      : await repository.save(repo);
+    if (savedRepo.isActive) {
+      await this.syncContributorsForRepository(savedRepo);
+    }
     return savedRepo;
   }
 
@@ -130,8 +168,16 @@ export class RepositorySyncService implements OnApplicationBootstrap {
     gitRepo: any,
     source: string,
   ): Promise<RepositoryEntity> {
-    return this.runLocked(gitRepo.name, async () => {
-      return this.saveRepositoryDataInternal(repo, gitRepo, source);
+    return this.runLocked(gitRepo.name, async (repository) => {
+      const current = await repository.findOne({
+        where: { githubRepoId: repo.githubRepoId },
+      });
+      return this.saveRepositoryDataInternal(
+        repository,
+        current ?? repo,
+        gitRepo,
+        source,
+      );
     });
   }
 
@@ -243,14 +289,7 @@ export class RepositorySyncService implements OnApplicationBootstrap {
     for (const gitRepo of githubRepos) {
       const githubRepoId = String(gitRepo.id);
 
-      let repo = await this.repoRepository.findOne({
-        where: { githubRepoId },
-      });
-
-      if (!repo) {
-        repo = this.repoRepository.create({ githubRepoId });
-      }
-
+      const repo = this.repoRepository.create({ githubRepoId });
       await this.saveRepositoryData(repo, gitRepo, source);
     }
 
@@ -259,90 +298,86 @@ export class RepositorySyncService implements OnApplicationBootstrap {
 
   async syncSingleRepository(
     repoName: string,
+    githubRepoId: string,
     source: string = 'webhook',
   ): Promise<void> {
-    this.logger.log(`Starting synchronization for repository: ${repoName}`);
-    try {
-      const gitRepo = await this.githubService.getRepo(repoName, true);
-      if (!gitRepo) {
-        this.logger.warn(
-          `Repository ${repoName} not found on GitHub. Deleting from local DB if exists.`,
-        );
-        await this.deleteRepository(repoName, source);
-        return;
-      }
-
-      await this.runLocked(repoName, async () => {
-        const githubRepoId = String(gitRepo.id);
-        let repo = await this.repoRepository.findOne({
-          where: { githubRepoId },
-        });
-
-        if (!repo) {
-          repo = this.repoRepository.create({ githubRepoId });
+    await this.runLocked(repoName, async (repository) => {
+      try {
+        const gitRepo = await this.githubService.getRepo(repoName, true);
+        if (!gitRepo) {
+          await repository.update(
+            { githubRepoId, name: repoName },
+            this.inactiveRepositoryFields(source),
+          );
+          return;
+        }
+        if (String(gitRepo.id) !== githubRepoId) {
+          this.logger.log(
+            `Ignoring webhook for a previous owner of ${repoName}`,
+          );
+          return;
         }
 
-        await this.saveRepositoryDataInternal(repo, gitRepo, source);
-      });
-      this.logger.log(`Synchronized repository ${repoName} successfully.`);
-    } catch (error) {
-      this.logger.error(
-        `Failed to sync repository ${repoName}:`,
-        error.message,
-      );
-      try {
-        await this.runLocked(repoName, async () => {
-          const repo = await this.repoRepository.findOne({
-            where: { name: repoName },
-          });
-          if (repo) {
-            repo.syncStatus = 'failed';
-            repo.syncError = error.message;
-            repo.reconciliationSource = source;
-            await this.repoRepository.save(repo);
-          }
-        });
-      } catch (logErr) {
-        this.logger.error(
-          `Failed to log sync error for ${repoName}:`,
-          logErr.message,
+        const current = await repository.findOne({ where: { githubRepoId } });
+        const repo = current ?? repository.create({ githubRepoId });
+        await this.saveRepositoryDataInternal(
+          repository,
+          repo,
+          gitRepo,
+          source,
         );
+      } catch (error) {
+        this.logger.error(
+          `Failed to sync repository ${repoName}:`,
+          error.message,
+        );
+        await repository.update(
+          { githubRepoId, name: repoName },
+          {
+            syncStatus: 'failed',
+            syncError: error.message,
+            reconciliationSource: source,
+          },
+        );
+        throw error;
       }
-      throw error;
-    }
+    });
   }
 
   async deleteRepository(
     repoName: string,
+    githubRepoId: string,
     source: string = 'webhook',
   ): Promise<void> {
-    await this.runLocked(repoName, async () => {
-      this.logger.log(
-        `Soft-deleting (marking inactive) repository: ${repoName}`,
-      );
-      const repo = await this.repoRepository.findOne({
-        where: { name: repoName },
-      });
-      if (repo) {
-        repo.isActive = false;
-        repo.syncStatus = 'success';
-        repo.syncError = null;
-        repo.reconciliationSource = source;
-        repo.lastSyncedAt = new Date();
+    await this.runLocked(repoName, async (repository) => {
+      if (source === 'cron') {
+        const active = await repository.findOneBy({
+          githubRepoId,
+          isActive: true,
+        });
+        if (!active) return;
 
-        if (source === 'webhook') {
-          repo.lastWebhookAt = new Date();
-        } else if (source === 'cron') {
-          repo.lastReconciliationAt = new Date();
-        }
-
-        await this.repoRepository.save(repo);
-        this.logger.log(`Marked repository ${repoName} as inactive.`);
-      } else {
-        this.logger.log(
-          `Repository ${repoName} not found in database for deactivation.`,
-        );
+        // The organization listing may predate a concurrent webhook sync.
+        const current = await this.githubService.getRepo(active.name, true);
+        if (current && String(current.id) === githubRepoId) return;
       }
+      await repository.update(
+        { githubRepoId },
+        this.inactiveRepositoryFields(source),
+      );
     });
+  }
+
+  private inactiveRepositoryFields(source: string): Partial<RepositoryEntity> {
+    const now = new Date();
+    return {
+      isActive: false,
+      syncStatus: 'success',
+      syncError: null,
+      reconciliationSource: source,
+      lastSyncedAt: now,
+      ...(source === 'webhook' && { lastWebhookAt: now }),
+      ...(source === 'cron' && { lastReconciliationAt: now }),
+    };
   }
 }
