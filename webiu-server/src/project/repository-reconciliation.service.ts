@@ -27,6 +27,7 @@ export class RepositoryReconciliationService {
       const githubRepoMap = new Map(
         githubRepos.map((repo) => [String(repo.id), repo]),
       );
+      const githubRepoNames = new Set(githubRepos.map((repo) => repo.name));
 
       // 2. Fetch all repositories from database
       const dbRepos = await this.repoRepository.find();
@@ -91,10 +92,11 @@ export class RepositoryReconciliationService {
           );
           const dbRepo = dbRepoMap.get(gitId);
           if (dbRepo) {
-            dbRepo.syncStatus = 'failed';
-            dbRepo.syncError = error.message;
-            dbRepo.reconciliationSource = 'cron';
-            await this.repoRepository.save(dbRepo);
+            await this.repoRepository.update(dbRepo.id, {
+              syncStatus: 'failed',
+              syncError: error.message,
+              reconciliationSource: 'cron',
+            });
           }
         }
       }
@@ -103,18 +105,23 @@ export class RepositoryReconciliationService {
       for (const [dbId, dbRepo] of dbRepoMap.entries()) {
         if (!dbRepo.isActive) continue;
 
-        if (!githubRepoMap.has(dbId)) {
+        // A replacement with the same name retires its previous owner on save.
+        if (!githubRepoMap.has(dbId) && !githubRepoNames.has(dbRepo.name)) {
           this.logger.log(
             `Reconciliation: Repository ${dbRepo.name} no longer exists on GitHub. Marking inactive...`,
           );
-          dbRepo.isActive = false;
-          dbRepo.syncStatus = 'success';
-          dbRepo.syncError = null;
-          dbRepo.reconciliationSource = 'cron';
-          dbRepo.lastSyncedAt = new Date();
-          dbRepo.lastReconciliationAt = new Date();
-
-          await this.repoRepository.save(dbRepo);
+          try {
+            await this.repositorySyncService.deleteRepository(
+              dbRepo.name,
+              dbId,
+              'cron',
+            );
+          } catch (error) {
+            this.logger.error(
+              `Failed to verify missing repository ${dbRepo.name}:`,
+              error.message,
+            );
+          }
         }
       }
 

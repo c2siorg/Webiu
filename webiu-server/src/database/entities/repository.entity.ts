@@ -10,6 +10,10 @@ import {
 import { RepositoryContributor } from './repository-contributor.entity';
 
 @Entity('repositories')
+@Index('IDX_repositories_active_name', ['name'], {
+  unique: true,
+  where: '"isActive" = true',
+})
 export class Repository {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -18,8 +22,7 @@ export class Repository {
   @Column({ type: 'bigint', unique: true })
   githubRepoId: string;
 
-  @Index({ unique: true })
-  @Column({ unique: true })
+  @Column()
   name: string;
 
   @Column({ type: 'text', nullable: true })
