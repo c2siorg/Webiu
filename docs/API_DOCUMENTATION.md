@@ -22,6 +22,7 @@ All responses are formatted in JSON. Endpoints are divided into public clientsid
    * [GET /api/v1/projects/:name/insights](#get-apiv1projectsnameinsights)
    * [GET /api/v1/projects/:name/contributors](#get-apiv1projectsnamecontributors)
    * [POST /api/v1/projects/sync](#post-apiv1projectssync)
+   * [GET /api/v1/issues/beginner](#get-apiv1issuesbeginner)
    * [GET /api/v1/issues/issuesAndPr](#get-apiv1issuesissuesandpr)
 3. [Contributor Endpoints](#3-contributor-endpoints)
    * [GET /api/v1/contributor/contributors](#get-apiv1contributorcontributors)
@@ -214,6 +215,29 @@ These endpoints serve data regarding GitHub repositories, backed by the PostgreS
     "message": "Repositories synchronized successfully"
   }
   ```
+
+### `GET /api/v1/issues/beginner`
+* **Access**: Public
+* **Purpose**: Open, unassigned issues across the organization labelled `good first issue`, `good-first-issue`, `beginner` or `easy`, newest first. It's one GitHub search, cached for 5 minutes. Used by the "Start Contributing" section of the Opportunities page.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "total": 1,
+    "issues": [
+      {
+        "title": "Add alt text to images",
+        "url": "https://github.com/c2siorg/Webiu/issues/42",
+        "number": 42,
+        "repo": "Webiu",
+        "labels": [{ "name": "good first issue", "color": "7057ff" }],
+        "comments": 2,
+        "createdAt": "2026-12-01T10:00:00Z"
+      }
+    ]
+  }
+  ```
+* **Notes**: `total` is GitHub's total match count. `issues` holds at most the 100 newest.
+* **Error Response (500)**: `{ "statusCode": 500, "message": "Failed to fetch beginner issues" }`
 
 ### `GET /api/v1/issues/issuesAndPr`
 * **Access**: Public
