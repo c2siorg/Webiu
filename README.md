@@ -50,6 +50,7 @@
 | Feature | Description |
 | :--- | :--- |
 | **Project Dashboard** | Browse all repositories with real-time stats (stars, forks, languages, open issues, and PR counts). |
+| **Beginner-Friendly Issues** | The Opportunities page lists open, unassigned issues labelled as beginner friendly across all repositories, filterable by repository. |
 | **Contributor Leaderboards** | View aggregated contribution statistics across all repositories in the organization. |
 | **Contributor Search** | Query by GitHub username to view individual issues and pull requests inside the organization. |
 | **GSoC CMS & Explorer** | Manage GSoC programs, draft/publish project ideas, and map mentors dynamically from the admin panel. |
@@ -237,6 +238,7 @@ A quick overview of key REST routes:
 | `POST` | `/auth/logout` | Public | Clear admin session cookie |
 | `GET` | `/auth/me` | Public | Check if current session cookie is valid |
 | `GET` | `/api/v1/projects` | Public | Get cached list of org repositories |
+| `GET` | `/api/v1/issues/beginner` | Public | Open, unassigned beginner-friendly issues across the org |
 | `GET` | `/api/v1/contributor/contributors` | Public | Retrieve contributor leaderboard data |
 | `GET` | `/api/v1/contributor/stats/:username` | Public | Fetch contributor's issues and PR stats |
 | `POST` | `/api/v1/github-webhook` | GitHub | GitHub Webhook event receiver |

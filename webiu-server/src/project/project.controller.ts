@@ -111,4 +111,14 @@ export class IssuesController {
   async getIssuesAndPr(@Query('org') org: string, @Query('repo') repo: string) {
     return this.projectService.getIssuesAndPr(org, repo);
   }
+
+  /**
+   * GET /api/v1/issues/beginner
+   * Open, unassigned issues labelled as beginner friendly across the org.
+   */
+  @Get('beginner')
+  @Header('Cache-Control', 'public, max-age=300')
+  async getBeginnerIssues() {
+    return this.projectService.getBeginnerIssues();
+  }
 }

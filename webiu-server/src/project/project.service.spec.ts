@@ -22,6 +22,7 @@ describe('ProjectService', () => {
     getRepoIssues: jest.fn(),
     getRepo: jest.fn(),
     getRepoLanguages: jest.fn(),
+    searchBeginnerIssues: jest.fn(),
   };
 
   const mockGithubGraphqlService = {
@@ -112,6 +113,64 @@ describe('ProjectService', () => {
       );
 
       await expect(service.getAllProjects(1, 10)).rejects.toThrow(
+        InternalServerErrorException,
+      );
+    });
+  });
+
+  describe('getBeginnerIssues', () => {
+    const rawIssue = {
+      title: 'Add alt text to images',
+      html_url: 'https://github.com/c2siorg/Webiu/issues/42',
+      number: 42,
+      repository_url: 'https://api.github.com/repos/c2siorg/Webiu',
+      labels: [{ name: 'good first issue', color: '7057ff', id: 9 }],
+      comments: 2,
+      created_at: '2026-12-01T10:00:00Z',
+      body: 'should not be returned',
+      user: { login: 'someone' },
+    };
+
+    it('should map search results to a trimmed payload', async () => {
+      mockGithubService.searchBeginnerIssues.mockResolvedValue({
+        total_count: 1,
+        items: [rawIssue],
+      });
+
+      await expect(service.getBeginnerIssues()).resolves.toEqual({
+        total: 1,
+        issues: [
+          {
+            title: 'Add alt text to images',
+            url: 'https://github.com/c2siorg/Webiu/issues/42',
+            number: 42,
+            repo: 'Webiu',
+            labels: [{ name: 'good first issue', color: '7057ff' }],
+            comments: 2,
+            createdAt: '2026-12-01T10:00:00Z',
+          },
+        ],
+      });
+    });
+
+    it('should cache the result', async () => {
+      mockGithubService.searchBeginnerIssues.mockResolvedValue({
+        total_count: 0,
+        items: [],
+      });
+
+      await service.getBeginnerIssues();
+      await service.getBeginnerIssues();
+
+      expect(mockGithubService.searchBeginnerIssues).toHaveBeenCalledTimes(1);
+    });
+
+    it('should throw InternalServerErrorException when GitHub fails', async () => {
+      mockGithubService.searchBeginnerIssues.mockRejectedValue(
+        new Error('boom'),
+      );
+
+      await expect(service.getBeginnerIssues()).rejects.toThrow(
         InternalServerErrorException,
       );
     });

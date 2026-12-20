@@ -17,9 +17,10 @@ export class GithubWebhookService {
 
     const action = payload.action;
     const repoName = payload.repository?.name;
+    const repoId = payload.repository?.id;
 
-    if (!repoName) {
-      this.logger.warn('Webhook payload is missing repository name.');
+    if (!repoName || !repoId) {
+      this.logger.warn('Webhook payload is missing repository name or ID.');
       return;
     }
 
@@ -31,14 +32,20 @@ export class GithubWebhookService {
       case 'created':
       case 'edited':
       case 'renamed':
+      case 'archived':
       case 'unarchived':
       case 'publicized':
       case 'privatized':
-        await this.repositorySyncService.syncSingleRepository(repoName);
+        await this.repositorySyncService.syncSingleRepository(
+          repoName,
+          String(repoId),
+        );
         break;
       case 'deleted':
-      case 'archived':
-        await this.repositorySyncService.deleteRepository(repoName);
+        await this.repositorySyncService.deleteRepository(
+          repoName,
+          String(repoId),
+        );
         break;
       default:
         this.logger.log(`Ignoring repository action: ${action}`);

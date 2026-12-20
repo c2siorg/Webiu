@@ -26,6 +26,7 @@ describe('RepositoryReconciliationService', () => {
   };
 
   const mockRepositorySyncService = {
+    deleteRepository: jest.fn(),
     saveRepositoryData: jest.fn((repo, gitRepo, source) => {
       repo.name = gitRepo.name;
       repo.description = gitRepo.description;
@@ -165,15 +166,10 @@ describe('RepositoryReconciliationService', () => {
 
     await service.reconcileRepositories();
 
-    expect(repoRepository.save).toHaveBeenCalledWith(
-      expect.objectContaining({
-        githubRepoId: '12345',
-        name: 'deleted-repo',
-        isActive: false,
-        syncStatus: 'success',
-        reconciliationSource: 'cron',
-        lastReconciliationAt: expect.any(Date),
-      }),
+    expect(syncService.deleteRepository).toHaveBeenCalledWith(
+      'deleted-repo',
+      '12345',
+      'cron',
     );
   });
 

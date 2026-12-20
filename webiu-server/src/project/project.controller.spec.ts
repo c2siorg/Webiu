@@ -113,6 +113,7 @@ describe('IssuesController', () => {
   const mockProjectService = {
     getAllProjects: jest.fn(),
     getIssuesAndPr: jest.fn(),
+    getBeginnerIssues: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -144,6 +145,16 @@ describe('IssuesController', () => {
         'c2siorg',
         'repo1',
       );
+    });
+  });
+
+  describe('getBeginnerIssues', () => {
+    it('should return the beginner issues from the service', async () => {
+      const mockResult = { total: 0, issues: [] };
+      mockProjectService.getBeginnerIssues.mockResolvedValue(mockResult);
+
+      await expect(controller.getBeginnerIssues()).resolves.toEqual(mockResult);
+      expect(mockProjectService.getBeginnerIssues).toHaveBeenCalledTimes(1);
     });
   });
 });
