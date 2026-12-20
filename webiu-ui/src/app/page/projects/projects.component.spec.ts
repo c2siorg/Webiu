@@ -187,6 +187,17 @@ describe('ProjectsComponent', () => {
       expect(languageSelect.value).toBe('Python');
     });
 
+    it('should select the matching dropdown option case-insensitively', () => {
+      queryParams$.next(convertToParamMap({ language: 'typescript' }));
+      const next = TestBed.createComponent(ProjectsComponent);
+      next.detectChanges();
+
+      const languageSelect: HTMLSelectElement = next.nativeElement.querySelector(
+        'select[aria-label="Filter by language"]',
+      );
+      expect(languageSelect.value).toBe('TypeScript');
+    });
+
     it('should put a chosen filter in the query params', () => {
       const languageSelect = select('Filter by language');
       languageSelect.value = 'Python';

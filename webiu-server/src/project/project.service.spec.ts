@@ -220,7 +220,7 @@ describe('ProjectService', () => {
   describe('project filters', () => {
     const repos = [
       { name: 'web', language: 'TypeScript', topics: ['gsoc', 'angular'] },
-      { name: 'ml', language: 'Python', topics: ['GSoC', 'ml'] },
+      { name: 'ml', language: 'Python', topics: ['GSoC', 'GSoC', 'ml'] },
       { name: 'api', language: 'TypeScript', topics: [] },
       { name: 'docs', language: null, topics: ['docs'] },
     ];
@@ -281,10 +281,9 @@ describe('ProjectService', () => {
         { name: 'Python', count: 1 },
       ]);
       expect(result.topics).toEqual([
+        { name: 'gsoc', count: 2 },
         { name: 'angular', count: 1 },
         { name: 'docs', count: 1 },
-        { name: 'gsoc', count: 1 },
-        { name: 'GSoC', count: 1 },
         { name: 'ml', count: 1 },
       ]);
     });

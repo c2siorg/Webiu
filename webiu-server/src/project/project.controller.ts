@@ -9,6 +9,8 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ProjectService, ProjectFilters } from './project.service';
+import { RepositorySyncService } from './repository-sync.service';
+import { AdminGuard } from '../auth/guards/admin.guard';
 
 /** Trims a filter value, caps it at 50 characters and drops it when empty. */
 function filterParam(value?: string): string | undefined {
@@ -19,8 +21,6 @@ function filterParam(value?: string): string | undefined {
 function toFilters(language?: string, topic?: string): ProjectFilters {
   return { language: filterParam(language), topic: filterParam(topic) };
 }
-import { RepositorySyncService } from './repository-sync.service';
-import { AdminGuard } from '../auth/guards/admin.guard';
 
 @Controller('api/v1/projects')
 @Throttle({ default: { ttl: 60000, limit: 20 } })

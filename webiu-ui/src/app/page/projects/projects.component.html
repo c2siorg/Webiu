@@ -30,7 +30,7 @@
                 (change)="onLanguageChange($event)">
                 <option value="" [selected]="!selectedLanguage">All languages</option>
                 @for (option of languageOptions; track option.name) {
-                  <option [value]="option.name" [selected]="option.name === selectedLanguage">
+                  <option [value]="option.name" [selected]="option.name.toLowerCase() === selectedLanguage.toLowerCase()">
                     {{ option.name }} ({{ option.count }})
                   </option>
                 }
@@ -44,7 +44,7 @@
                 (change)="onTopicChange($event)">
                 <option value="" [selected]="!selectedTopic">All topics</option>
                 @for (option of topicOptions; track option.name) {
-                  <option [value]="option.name" [selected]="option.name === selectedTopic">
+                  <option [value]="option.name" [selected]="option.name.toLowerCase() === selectedTopic.toLowerCase()">
                     {{ option.name }} ({{ option.count }})
                   </option>
                 }

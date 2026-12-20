@@ -159,19 +159,25 @@ export class ProjectService {
       const repos = await this.githubService.getAllOrgReposSorted();
       const languages = new Map<string, number>();
       const topics = new Map<string, number>();
+      const names = new Map<string, string>();
+      const increment = (counts: Map<string, number>, name: string): void => {
+        const key = name.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+        names.set(key, name);
+      };
 
       for (const repo of repos) {
-        if (repo.language) {
-          languages.set(repo.language, (languages.get(repo.language) || 0) + 1);
-        }
-        for (const topic of new Set(repo.topics || [])) {
-          topics.set(topic, (topics.get(topic) || 0) + 1);
+        if (repo.language) increment(languages, repo.language);
+        for (const topic of new Set(
+          (repo.topics || []).map((t) => t.toLowerCase()),
+        )) {
+          increment(topics, topic);
         }
       }
 
       const toOptions = (counts: Map<string, number>): FilterOption[] =>
         Array.from(counts.entries())
-          .map(([name, count]) => ({ name, count }))
+          .map(([key, count]) => ({ name: names.get(key) ?? key, count }))
           .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
       const result = {
