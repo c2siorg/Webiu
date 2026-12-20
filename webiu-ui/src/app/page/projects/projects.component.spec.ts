@@ -2,10 +2,11 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideToastr } from 'ngx-toastr';
 import { RouterTestingModule } from '@angular/router/testing';
-import { of, throwError } from 'rxjs';
+import { ActivatedRoute, ParamMap, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 
 import { ProjectsComponent } from './projects.component';
-import { Project } from './project.model';
+import { Project, ProjectResponse } from './project.model';
 import { ProjectCacheService } from '../../services/project-cache.service';
 
 function project(name: string, language: string, topics: string[]): Project {
@@ -30,11 +31,14 @@ describe('ProjectsComponent', () => {
   let component: ProjectsComponent;
   let fixture: ComponentFixture<ProjectsComponent>;
   let cache: jasmine.SpyObj<ProjectCacheService>;
+  let queryParams$: BehaviorSubject<ParamMap>;
+  let navigate: jasmine.Spy;
 
   const page = (repositories: Project[]) =>
     of({ total: repositories.length, page: 1, limit: 9, repositories });
 
   beforeEach(async () => {
+    queryParams$ = new BehaviorSubject(convertToParamMap({}));
     cache = jasmine.createSpyObj<ProjectCacheService>('ProjectCacheService', [
       'getProjects',
       'searchProjects',
@@ -61,9 +65,11 @@ describe('ProjectsComponent', () => {
         provideHttpClient(),
         provideToastr(),
         { provide: ProjectCacheService, useValue: cache },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$ } },
       ],
     }).compileComponents();
 
+    navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     fixture = TestBed.createComponent(ProjectsComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -158,5 +164,82 @@ describe('ProjectsComponent', () => {
 
     expect(next.componentInstance.languageOptions).toEqual([]);
     expect(next.nativeElement.querySelector('.filter-row')).toBeNull();
+  });
+
+  describe('filters in the URL', () => {
+    const urlParams = () => navigate.calls.mostRecent().args[1].queryParams;
+
+    it('should read language and topic from the query params on load', () => {
+      queryParams$.next(convertToParamMap({ language: 'Python', topic: 'gsoc' }));
+      cache.getProjects.calls.reset();
+      const next = TestBed.createComponent(ProjectsComponent);
+      next.detectChanges();
+
+      expect(next.componentInstance.selectedLanguage).toBe('Python');
+      expect(next.componentInstance.selectedTopic).toBe('gsoc');
+      expect(cache.getProjects).toHaveBeenCalledOnceWith(1, 9, {
+        language: 'Python',
+        topic: 'gsoc',
+      });
+      const languageSelect: HTMLSelectElement = next.nativeElement.querySelector(
+        'select[aria-label="Filter by language"]',
+      );
+      expect(languageSelect.value).toBe('Python');
+    });
+
+    it('should put a chosen filter in the query params', () => {
+      const languageSelect = select('Filter by language');
+      languageSelect.value = 'Python';
+      languageSelect.dispatchEvent(new Event('change'));
+
+      expect(urlParams()).toEqual({ language: 'Python', topic: null });
+      expect(navigate.calls.mostRecent().args[1].queryParamsHandling).toBe('merge');
+
+      component.onTopicSelected('gsoc');
+      expect(urlParams()).toEqual({ language: 'Python', topic: 'gsoc' });
+    });
+
+    it('should remove cleared filters from the query params', () => {
+      component.selectedLanguage = 'Python';
+      component.selectedTopic = 'gsoc';
+
+      component.clearTopic();
+      expect(urlParams()).toEqual({ language: 'Python', topic: null });
+
+      component.clearFilters();
+      expect(urlParams()).toEqual({ language: null, topic: null });
+    });
+
+    it('should follow the URL on back/forward and not refetch for its own updates', () => {
+      component.currentPage = 2;
+      cache.getProjects.calls.reset();
+
+      queryParams$.next(convertToParamMap({ topic: 'gsoc' }));
+      expect(component.selectedTopic).toBe('gsoc');
+      expect(cache.getProjects).toHaveBeenCalledOnceWith(1, 9, {
+        language: undefined,
+        topic: 'gsoc',
+      });
+
+      cache.getProjects.calls.reset();
+      queryParams$.next(convertToParamMap({ topic: 'gsoc' }));
+      expect(cache.getProjects).not.toHaveBeenCalled();
+    });
+  });
+
+  it('should show only the latest results when filters change quickly', () => {
+    const slow = new Subject<ProjectResponse>();
+    const fast = new Subject<ProjectResponse>();
+    cache.getProjects.and.returnValues(slow, fast);
+
+    component.onTopicSelected('gsoc');
+    component.onTopicSelected('ml');
+
+    fast.next({ total: 1, page: 1, limit: 9, repositories: [project('ML', 'Python', ['ml'])] } as ProjectResponse);
+    slow.next({ total: 1, page: 1, limit: 9, repositories: [project('Webiu', 'TypeScript', ['gsoc'])] } as ProjectResponse);
+
+    expect(component.selectedTopic).toBe('ml');
+    expect(component.displayProjects.map((p) => p.name)).toEqual(['ML']);
+    expect(component.isLoading).toBeFalse();
   });
 });
