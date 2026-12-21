@@ -89,7 +89,7 @@ export async function configCommand() {
   } else if (setting === 'db') {
     updates['DATABASE_URL'] = await input({
       message: 'PostgreSQL Connection URL:',
-      default: currentEnv['DATABASE_URL'] || 'postgresql://postgres:postgres@localhost:5433/webiu_db',
+      default: currentEnv['DATABASE_URL'] || 'postgresql://postgres:postgres@localhost:5433/webiu',
     });
 
   } else if (setting === 'auth') {

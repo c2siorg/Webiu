@@ -149,7 +149,7 @@ async function initCommand(options) {
   });
   summary.dbStrategy = dbStrategy;
   printLiveSummaryCard(summary);
-  let databaseUrl = "postgresql://postgres:postgres@localhost:5433/webiu_db";
+  let databaseUrl = "postgresql://postgres:postgres@localhost:5433/webiu";
   if (dbStrategy === "remote-postgres") {
     databaseUrl = await input({
       message: "Enter your PostgreSQL Connection String URL:",
@@ -795,7 +795,7 @@ Select new accent color:`,
   } else if (setting === "db") {
     updates["DATABASE_URL"] = await input2({
       message: "PostgreSQL Connection URL:",
-      default: currentEnv["DATABASE_URL"] || "postgresql://postgres:postgres@localhost:5433/webiu_db"
+      default: currentEnv["DATABASE_URL"] || "postgresql://postgres:postgres@localhost:5433/webiu"
     });
   } else if (setting === "auth") {
     updates["ADMIN_USERNAME"] = await input2({
