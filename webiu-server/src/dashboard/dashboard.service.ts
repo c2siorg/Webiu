@@ -4,7 +4,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository as TypeOrmRepository } from 'typeorm';
+import { IsNull, Not, Repository as TypeOrmRepository } from 'typeorm';
 import { Repository as RepositoryEntity } from '../database/entities/repository.entity';
 import { Contributor } from '../database/entities/contributor.entity';
 import { GsocProgram } from '../database/entities/gsoc-program.entity';
@@ -72,15 +72,15 @@ export class DashboardService {
           .getSettingBool('gsoc.registration_open')
           .catch(() => true),
         this.repoRepository.findOne({
-          where: {},
+          where: { lastSyncedAt: Not(IsNull()) },
           order: { lastSyncedAt: 'DESC' },
         }),
         this.repoRepository.findOne({
-          where: {},
+          where: { lastWebhookAt: Not(IsNull()) },
           order: { lastWebhookAt: 'DESC' },
         }),
         this.repoRepository.findOne({
-          where: {},
+          where: { lastReconciliationAt: Not(IsNull()) },
           order: { lastReconciliationAt: 'DESC' },
         }),
         this.repoRepository.count({ where: { syncStatus: 'failed' } }),

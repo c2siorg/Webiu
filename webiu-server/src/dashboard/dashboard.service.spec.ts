@@ -1,7 +1,7 @@
 import { InternalServerErrorException, Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { DashboardService } from './dashboard.service';
 import { Repository as RepositoryEntity } from '../database/entities/repository.entity';
 import { Contributor } from '../database/entities/contributor.entity';
@@ -176,6 +176,38 @@ describe('DashboardService', () => {
       expect(programRepository.count).toHaveBeenCalled();
       expect(ideaRepository.count).toHaveBeenCalledTimes(3);
       expect(mentorRepository.count).toHaveBeenCalled();
+    });
+
+    it('excludes null dates when looking up each latest repository timestamp', async () => {
+      systemSettingService.getSettingBool
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(true);
+      systemSettingService.getSetting.mockResolvedValueOnce('2026');
+      auditLogService.findAll.mockResolvedValueOnce({ logs: [] } as any);
+
+      await service.getDashboardSummary();
+
+      expect(repoRepository.findOne.mock.calls).toEqual([
+        [
+          {
+            where: { lastSyncedAt: Not(IsNull()) },
+            order: { lastSyncedAt: 'DESC' },
+          },
+        ],
+        [
+          {
+            where: { lastWebhookAt: Not(IsNull()) },
+            order: { lastWebhookAt: 'DESC' },
+          },
+        ],
+        [
+          {
+            where: { lastReconciliationAt: Not(IsNull()) },
+            order: { lastReconciliationAt: 'DESC' },
+          },
+        ],
+      ]);
     });
 
     it('should fall back to sync health Warning when there are failed repositories', async () => {
