@@ -22,4 +22,43 @@ describe('ProjectsCardComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  describe('topic tags', () => {
+    const tags = (): HTMLButtonElement[] =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('.projects__card__topic-tag'),
+      );
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('name', 'Webiu');
+      fixture.componentRef.setInput('topics', ['gsoc', 'angular']);
+      fixture.detectChanges();
+    });
+
+    it('should render topics as buttons', () => {
+      expect(tags().length).toBe(2);
+      expect(tags()[0].tagName).toBe('BUTTON');
+      expect(tags()[0].getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('should emit the topic when a tag is clicked', () => {
+      const emitted: string[] = [];
+      component.topicSelected.subscribe((t) => emitted.push(t));
+
+      tags()[1].click();
+
+      expect(emitted).toEqual(['angular']);
+    });
+
+    it('should mark the active topic, ignoring case', () => {
+      fixture.componentRef.setInput('activeTopic', 'GSOC');
+      fixture.detectChanges();
+
+      expect(tags()[0].classList).toContain(
+        'projects__card__topic-tag--active',
+      );
+      expect(tags()[0].getAttribute('aria-pressed')).toBe('true');
+      expect(tags()[1].getAttribute('aria-pressed')).toBe('false');
+    });
+  });
 });

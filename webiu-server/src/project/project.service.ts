@@ -13,6 +13,21 @@ import { AxiosError } from 'axios';
 const CACHE_TTL = 300; // 5 minutes
 const INSIGHTS_CACHE_TTL = 3600; // 1 hour
 
+export interface ProjectFilters {
+  language?: string;
+  topic?: string;
+}
+
+export interface FilterOption {
+  name: string;
+  count: number;
+}
+
+export interface ProjectFilterOptions {
+  languages: FilterOption[];
+  topics: FilterOption[];
+}
+
 export interface BeginnerIssue {
   title: string;
   url: string;
@@ -65,8 +80,40 @@ export class ProjectService {
     private cacheService: CacheService,
   ) {}
 
-  async getAllProjects(page = 1, limit = 10) {
-    const cacheKey = `projects_p${page}_pp${limit}`;
+  /** Cache-key suffix for a set of filters (empty when none are set). */
+  private filterKey(filters: ProjectFilters): string {
+    const language = filters.language?.toLowerCase() ?? '';
+    const topic = filters.topic?.toLowerCase() ?? '';
+    return language || topic ? `_l${language}_t${topic}` : '';
+  }
+
+  /**
+   * Keeps repos matching the language (case-insensitive, exact) and the
+   * topic (case-insensitive, must be one of the repo's topics).
+   */
+  private applyRepoFilters<
+    T extends { language?: string | null; topics?: string[] },
+  >(repos: T[], filters: ProjectFilters): T[] {
+    const language = filters.language?.toLowerCase();
+    const topic = filters.topic?.toLowerCase();
+    if (!language && !topic) return repos;
+
+    return repos.filter((repo) => {
+      if (language && (repo.language || '').toLowerCase() !== language) {
+        return false;
+      }
+      if (
+        topic &&
+        !(repo.topics || []).some((t) => t.toLowerCase() === topic)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  async getAllProjects(page = 1, limit = 10, filters: ProjectFilters = {}) {
+    const cacheKey = `projects_p${page}_pp${limit}${this.filterKey(filters)}`;
     const cached = this.cacheService.get<{
       total: number;
       page: number;
@@ -76,7 +123,10 @@ export class ProjectService {
     if (cached) return cached;
 
     try {
-      const allRepos = await this.githubService.getAllOrgReposSorted();
+      const allRepos = this.applyRepoFilters(
+        await this.githubService.getAllOrgReposSorted(),
+        filters,
+      );
       const total = allRepos.length;
 
       const startIndex = (page - 1) * limit;
@@ -93,6 +143,55 @@ export class ProjectService {
         error.response?.data || error.message,
       );
       throw new InternalServerErrorException('Internal server error');
+    }
+  }
+
+  /**
+   * Languages and topics used across the org's repositories, with how many
+   * repos use each, most common first. Feeds the Projects page filters.
+   */
+  async getProjectFilters(): Promise<ProjectFilterOptions> {
+    const cacheKey = 'project_filters';
+    const cached = this.cacheService.get<ProjectFilterOptions>(cacheKey);
+    if (cached) return cached;
+
+    try {
+      const repos = await this.githubService.getAllOrgReposSorted();
+      const languages = new Map<string, number>();
+      const topics = new Map<string, number>();
+      const names = new Map<string, string>();
+      const increment = (counts: Map<string, number>, name: string): void => {
+        const key = name.toLowerCase();
+        counts.set(key, (counts.get(key) || 0) + 1);
+        names.set(key, name);
+      };
+
+      for (const repo of repos) {
+        if (repo.language) increment(languages, repo.language);
+        for (const topic of new Set(
+          (repo.topics || []).map((t) => t.toLowerCase()),
+        )) {
+          increment(topics, topic);
+        }
+      }
+
+      const toOptions = (counts: Map<string, number>): FilterOption[] =>
+        Array.from(counts.entries())
+          .map(([key, count]) => ({ name: names.get(key) ?? key, count }))
+          .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
+      const result = {
+        languages: toOptions(languages),
+        topics: toOptions(topics),
+      };
+      this.cacheService.set(cacheKey, result, CACHE_TTL);
+      return result;
+    } catch (error) {
+      this.logger.error(
+        'Error building project filters:',
+        error.response?.data || error.message,
+      );
+      throw new InternalServerErrorException('Failed to load project filters');
     }
   }
 
@@ -389,13 +488,18 @@ export class ProjectService {
    * Searches repositories from the cached full list using in-memory filtering.
    * Matches against name and description, avoiding extra GitHub Search API calls.
    */
-  async searchProjects(query: string, page = 1, limit = 10) {
+  async searchProjects(
+    query: string,
+    page = 1,
+    limit = 10,
+    filters: ProjectFilters = {},
+  ) {
     if (!query) {
       throw new BadRequestException('Search query is required');
     }
 
     const normalizedQuery = query.toLowerCase();
-    const cacheKey = `projects_search_${normalizedQuery}_p${page}_pp${limit}`;
+    const cacheKey = `projects_search_${normalizedQuery}_p${page}_pp${limit}${this.filterKey(filters)}`;
     const cached = this.cacheService.get<{
       total: number;
       page: number;
@@ -407,11 +511,15 @@ export class ProjectService {
     try {
       const allRepos = await this.githubService.getAllOrgReposSorted();
 
-      const filtered = allRepos.filter((repo) => {
-        const name = repo.name.toLowerCase();
-        const desc = (repo.description || '').toLowerCase();
-        return name.includes(normalizedQuery) || desc.includes(normalizedQuery);
-      });
+      const filtered = this.applyRepoFilters(allRepos, filters).filter(
+        (repo) => {
+          const name = repo.name.toLowerCase();
+          const desc = (repo.description || '').toLowerCase();
+          return (
+            name.includes(normalizedQuery) || desc.includes(normalizedQuery)
+          );
+        },
+      );
 
       const total = filtered.length;
       const startIndex = (page - 1) * limit;

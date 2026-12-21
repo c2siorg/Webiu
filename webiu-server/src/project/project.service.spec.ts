@@ -217,6 +217,95 @@ describe('ProjectService', () => {
     });
   });
 
+  describe('project filters', () => {
+    const repos = [
+      { name: 'web', language: 'TypeScript', topics: ['gsoc', 'angular'] },
+      { name: 'ml', language: 'Python', topics: ['GSoC', 'GSoC', 'ml'] },
+      { name: 'api', language: 'TypeScript', topics: [] },
+      { name: 'docs', language: null, topics: ['docs'] },
+    ];
+
+    beforeEach(() => {
+      mockGithubService.getAllOrgReposSorted.mockResolvedValue(repos);
+      mockGithubGraphqlService.getBulkPullCounts.mockResolvedValue({});
+    });
+
+    it('should filter by language (case-insensitive) before paginating', async () => {
+      const result = await service.getAllProjects(1, 1, {
+        language: 'typescript',
+      });
+
+      expect(result.total).toBe(2);
+      expect(result.repositories.map((r) => r.name)).toEqual(['web']);
+
+      const page2 = await service.getAllProjects(2, 1, {
+        language: 'typescript',
+      });
+      expect(page2.repositories.map((r) => r.name)).toEqual(['api']);
+    });
+
+    it('should filter by topic (case-insensitive) and combine with language', async () => {
+      const byTopic = await service.getAllProjects(1, 10, { topic: 'gsoc' });
+      expect(byTopic.repositories.map((r) => r.name)).toEqual(['web', 'ml']);
+
+      const both = await service.getAllProjects(1, 10, {
+        topic: 'gsoc',
+        language: 'Python',
+      });
+      expect(both.repositories.map((r) => r.name)).toEqual(['ml']);
+    });
+
+    it('should cache filtered and unfiltered results separately', async () => {
+      const all = await service.getAllProjects(1, 10);
+      const filtered = await service.getAllProjects(1, 10, {
+        language: 'Python',
+      });
+
+      expect(all.total).toBe(4);
+      expect(filtered.total).toBe(1);
+    });
+
+    it('should apply filters to search results', async () => {
+      const result = await service.searchProjects('a', 1, 10, {
+        language: 'TypeScript',
+      });
+
+      expect(result.repositories.map((r) => r.name)).toEqual(['api']);
+    });
+
+    it('should list languages and topics with counts, most common first', async () => {
+      const result = await service.getProjectFilters();
+
+      expect(result.languages).toEqual([
+        { name: 'TypeScript', count: 2 },
+        { name: 'Python', count: 1 },
+      ]);
+      expect(result.topics).toEqual([
+        { name: 'gsoc', count: 2 },
+        { name: 'angular', count: 1 },
+        { name: 'docs', count: 1 },
+        { name: 'ml', count: 1 },
+      ]);
+    });
+
+    it('should cache the filter options', async () => {
+      await service.getProjectFilters();
+      await service.getProjectFilters();
+
+      expect(mockGithubService.getAllOrgReposSorted).toHaveBeenCalledTimes(1);
+    });
+
+    it('should throw InternalServerErrorException when GitHub fails', async () => {
+      mockGithubService.getAllOrgReposSorted.mockRejectedValue(
+        new Error('boom'),
+      );
+
+      await expect(service.getProjectFilters()).rejects.toThrow(
+        InternalServerErrorException,
+      );
+    });
+  });
+
   describe('getRepoTechStack', () => {
     it('should return languages array', async () => {
       mockGithubService.getRepoLanguages.mockResolvedValue({
