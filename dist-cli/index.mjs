@@ -993,7 +993,7 @@ services:
     name: webiu-ui
     env: static
     buildCommand: cd webiu-ui && npm install && npm run build
-    staticPublishPath: ./webiu-ui/dist/webiu-ui/browser
+    staticPublishPath: ./webiu-ui/dist/webiu/browser
 `.trim();
       await fs3.writeFile(path3.join(process.cwd(), "render.yaml"), renderYaml);
       spinner.succeed(chalk4.green("Generated render.yaml successfully! XD"));

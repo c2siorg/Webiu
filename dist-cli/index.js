@@ -1338,7 +1338,7 @@ services:
     name: webiu-ui
     env: static
     buildCommand: cd webiu-ui && npm install && npm run build
-    staticPublishPath: ./webiu-ui/dist/webiu-ui/browser
+    staticPublishPath: ./webiu-ui/dist/webiu/browser
 `.trim();
       await import_fs_extra4.default.writeFile(import_path4.default.join(process.cwd(), "render.yaml"), renderYaml);
       spinner.succeed(import_chalk6.default.green("Generated render.yaml successfully! XD"));
