@@ -123,6 +123,36 @@ describe('GithubService', () => {
       await service.getRepoIssues('c2siorg', 'repo1');
       expect(mockedAxios.get).toHaveBeenCalledTimes(1);
     });
+
+    it('caches open-only and all-state issue lists separately', async () => {
+      const openIssue = { number: 1, state: 'open' };
+      const closedIssue = { number: 2, state: 'closed' };
+      mockedAxios.get.mockImplementation(async (url) => {
+        const state = new URL(url).searchParams.get('state');
+        return {
+          data: state === 'all' ? [openIssue, closedIssue] : [openIssue],
+        };
+      });
+
+      const readOpen = () => service.getRepoIssues('c2siorg', 'repo1');
+      const readAll = () => service.getRepoIssues('c2siorg', 'repo1', 'all');
+
+      await expect(readOpen()).resolves.toEqual([openIssue]);
+      await expect(readAll()).resolves.toEqual([openIssue, closedIssue]);
+      await expect(readOpen()).resolves.toEqual([openIssue]);
+      await expect(readAll()).resolves.toEqual([openIssue, closedIssue]);
+      expect(mockedAxios.get).toHaveBeenCalledTimes(2);
+      expect(mockedAxios.get).toHaveBeenNthCalledWith(
+        1,
+        expect.stringContaining('/issues?state=open&'),
+        expect.anything(),
+      );
+      expect(mockedAxios.get).toHaveBeenNthCalledWith(
+        2,
+        expect.stringContaining('/issues?state=all&'),
+        expect.anything(),
+      );
+    });
   });
 
   describe('getRepoContributorSnapshot', () => {

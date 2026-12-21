@@ -476,13 +476,17 @@ export class GithubService {
     return pulls;
   }
 
-  async getRepoIssues(org: string, repo: string): Promise<any[]> {
-    const cacheKey = `issues_${org}_${repo}`;
+  async getRepoIssues(
+    org: string,
+    repo: string,
+    state: 'open' | 'all' = 'open',
+  ): Promise<any[]> {
+    const cacheKey = `issues_${org}_${repo}_${state}`;
     const cached = this.cacheService.get<any[]>(cacheKey);
     if (cached) return cached;
 
     const issues = await this.fetchAllPages(
-      `${this.baseUrl}/repos/${org}/${repo}/issues`,
+      `${this.baseUrl}/repos/${org}/${repo}/issues?state=${state}`,
     );
     this.cacheService.set(cacheKey, issues);
     return issues;
