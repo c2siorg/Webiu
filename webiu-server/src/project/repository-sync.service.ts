@@ -1,7 +1,11 @@
 import { Injectable, OnApplicationBootstrap, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository, In, Not } from 'typeorm';
-import { GithubRepo, GithubService } from '../github/github.service';
+import {
+  GithubRepo,
+  GithubService,
+  REPO_CONTRIBUTOR_PAGE_SIZE,
+} from '../github/github.service';
 import { Repository as RepositoryEntity } from '../database/entities/repository.entity';
 import { Contributor } from '../database/entities/contributor.entity';
 import { RepositoryContributor } from '../database/entities/repository-contributor.entity';
@@ -282,16 +286,20 @@ export class RepositorySyncService implements OnApplicationBootstrap {
           });
         }
 
-        if (relationships.length > 0) {
-          await links.upsert(relationships, ['repositoryId', 'contributorId']);
+        if (relationships.length === 0) {
+          await links.delete({ repositoryId: repo.id });
+          return;
+        }
+
+        await links.upsert(relationships, ['repositoryId', 'contributorId']);
+        // A full page may omit valid contributors on later pages.
+        if (gitContributors.length < REPO_CONTRIBUTOR_PAGE_SIZE) {
           await links.delete({
             repositoryId: repo.id,
             contributorId: Not(
               In(relationships.map(({ contributorId }) => contributorId)),
             ),
           });
-        } else {
-          await links.delete({ repositoryId: repo.id });
         }
       });
       this.logger.log(

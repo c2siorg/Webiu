@@ -26,6 +26,7 @@ export interface GithubRepo {
 }
 
 const CACHE_TTL = 300; // 5 minutes
+export const REPO_CONTRIBUTOR_PAGE_SIZE = 100;
 
 interface GithubContributor {
   id: number;
@@ -521,7 +522,7 @@ export class GithubService {
     }
 
     try {
-      const pageUrl = `${this.baseUrl}/repos/${orgName}/${repoName}/contributors?per_page=100&page=1`;
+      const pageUrl = `${this.baseUrl}/repos/${orgName}/${repoName}/contributors?per_page=${REPO_CONTRIBUTOR_PAGE_SIZE}&page=1`;
       const contributors = await this.githubGet<any[]>(pageUrl);
       this.cacheService.set(cacheKey, contributors, 600);
       return contributors;
@@ -536,7 +537,7 @@ export class GithubService {
     orgName: string,
     repoName: string,
   ): Promise<GithubContributor[]> {
-    const pageUrl = `${this.baseUrl}/repos/${orgName}/${repoName}/contributors?per_page=100&page=1`;
+    const pageUrl = `${this.baseUrl}/repos/${orgName}/${repoName}/contributors?per_page=${REPO_CONTRIBUTOR_PAGE_SIZE}&page=1`;
     const cacheKey = `github_contributor_snapshot:${orgName.toLowerCase()}/${repoName.toLowerCase()}`;
 
     return this.githubGet<GithubContributor[]>(pageUrl, CACHE_TTL, cacheKey, {

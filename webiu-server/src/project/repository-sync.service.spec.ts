@@ -191,6 +191,36 @@ describe('RepositorySyncService', () => {
       });
     });
 
+    it('updates a full contributor page without removing links outside it', async () => {
+      const snapshot = Array.from({ length: 100 }, (_, index) => ({
+        id: index + 1,
+        login: `contributor-${index + 1}`,
+        avatar_url: 'https://example.com/avatar',
+        contributions: 10,
+      }));
+      githubServiceMock.getRepoContributorSnapshot.mockResolvedValue(snapshot);
+      contributorRepositoryMock.findBy.mockResolvedValue(
+        snapshot.map(({ id }) => ({ githubUserId: String(id) })),
+      );
+      contributorRepositoryMock.findOneByOrFail.mockImplementation(
+        async ({ githubUserId }) => ({ id: `local-${githubUserId}` }),
+      );
+
+      await service.syncContributorsForRepository({
+        id: 'mock-repo-uuid',
+        name: 'repo-one',
+      } as RepositoryEntity);
+
+      const [[relationships]] = repoContributorRepositoryMock.upsert.mock.calls;
+      expect(relationships).toHaveLength(100);
+      expect(relationships).toContainEqual({
+        repositoryId: 'mock-repo-uuid',
+        contributorId: 'local-100',
+        contributionCount: 10,
+      });
+      expect(repoContributorRepositoryMock.delete).not.toHaveBeenCalled();
+    });
+
     it('should fetch contributors, upsert them, and save relationships', async () => {
       const mockRepo = {
         id: 'mock-repo-uuid',
