@@ -54,7 +54,7 @@ services:
     name: webiu-ui
     env: static
     buildCommand: cd webiu-ui && npm install && npm run build
-    staticPublishPath: ./webiu-ui/dist/webiu-ui/browser
+    staticPublishPath: ./webiu-ui/dist/webiu/browser
 `.trim();
       await fs.writeFile(path.join(process.cwd(), 'render.yaml'), renderYaml);
       spinner.succeed(chalk.green('Generated render.yaml successfully! XD'));
