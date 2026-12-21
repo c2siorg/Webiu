@@ -22,10 +22,11 @@ describe('RepositoryReconciliationService', () => {
       id: 'mock-uuid',
       topics: [],
     })),
-    save: jest.fn((entity) => Promise.resolve(entity)),
+    update: jest.fn(),
   };
 
   const mockRepositorySyncService = {
+    refreshRepositoryContributors: jest.fn(),
     deleteRepository: jest.fn(),
     saveRepositoryData: jest.fn((repo, gitRepo, source) => {
       repo.name = gitRepo.name;
@@ -150,12 +151,16 @@ describe('RepositoryReconciliationService', () => {
       }),
       'cron',
     );
+    expect(
+      mockRepositorySyncService.refreshRepositoryContributors,
+    ).not.toHaveBeenCalled();
   });
 
   it('should soft-delete repositories missing from GitHub', async () => {
     const gitRepos = [] as any[];
 
     const dbRepo = {
+      id: 'deleted-repo-id',
       githubRepoId: '12345',
       name: 'deleted-repo',
       isActive: true,
@@ -171,9 +176,12 @@ describe('RepositoryReconciliationService', () => {
       '12345',
       'cron',
     );
+    expect(
+      mockRepositorySyncService.refreshRepositoryContributors,
+    ).not.toHaveBeenCalled();
   });
 
-  it('should not update repositories without drift', async () => {
+  it('refreshes contributors when repository metadata has no drift', async () => {
     const gitRepos = [
       {
         id: 12345,
@@ -190,6 +198,7 @@ describe('RepositoryReconciliationService', () => {
     ];
 
     const dbRepo = {
+      id: 'stable-repo-id',
       githubRepoId: '12345',
       name: 'no-drift-repo',
       description: 'Same Description',
@@ -208,7 +217,69 @@ describe('RepositoryReconciliationService', () => {
 
     await service.reconcileRepositories();
 
+    expect(
+      mockRepositorySyncService.refreshRepositoryContributors,
+    ).toHaveBeenCalledWith(dbRepo);
     expect(syncService.saveRepositoryData).not.toHaveBeenCalled();
-    expect(repoRepository.save).not.toHaveBeenCalled();
+    expect(repoRepository.update).not.toHaveBeenCalled();
+  });
+
+  it('rotates through unchanged repositories in bounded batches', async () => {
+    const repoNumbers = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+    const repositories = repoNumbers.map((number) => ({
+      id: `repo-${number}`,
+      githubRepoId: String(100 + number),
+      name: `repo-${number}`,
+      description: null,
+      homepage: null,
+      topics: [],
+      stars: 0,
+      forks: 0,
+      isActive: number !== 12,
+      visibility: 'public',
+      isArchived: number === 12,
+      language: null,
+      lastContributorRefreshAttemptAt: null as Date | null,
+    }));
+    mockRepoRepository.find.mockResolvedValue(repositories);
+    mockGithubService.getAllOrgReposSorted.mockResolvedValue(
+      repositories.map((repo) => ({
+        id: Number(repo.githubRepoId),
+        name: repo.name,
+        description: null,
+        homepage: null,
+        stargazers_count: 0,
+        forks_count: 0,
+        archived: repo.isArchived,
+      })),
+    );
+    const refresh = mockRepositorySyncService.refreshRepositoryContributors;
+    refresh.mockImplementation((repo) => {
+      repo.lastContributorRefreshAttemptAt = new Date();
+    });
+
+    await service.reconcileRepositories();
+
+    expect(refresh.mock.calls.map(([repo]) => repo.id)).toEqual([
+      'repo-1',
+      'repo-2',
+      'repo-3',
+      'repo-4',
+      'repo-5',
+      'repo-6',
+      'repo-7',
+      'repo-8',
+      'repo-9',
+      'repo-10',
+    ]);
+    refresh.mockClear();
+
+    await service.reconcileRepositories();
+
+    expect(refresh).toHaveBeenCalledTimes(10);
+    expect(refresh.mock.calls[0][0].id).toBe('repo-11');
+    expect(refresh.mock.calls.map(([repo]) => repo.id)).not.toContain(
+      'repo-12',
+    );
   });
 });

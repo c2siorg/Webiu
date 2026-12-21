@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CacheService } from '../common/cache.service';
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosResponse } from 'axios';
 
 export interface GithubRepo {
   name: string;
@@ -26,6 +26,15 @@ export interface GithubRepo {
 }
 
 const CACHE_TTL = 300; // 5 minutes
+export const REPO_CONTRIBUTOR_PAGE_SIZE = 100;
+
+interface GithubContributor {
+  id: number;
+  login: string;
+  avatar_url: string;
+  html_url?: string;
+  contributions: number;
+}
 
 @Injectable()
 export class GithubService {
@@ -136,10 +145,14 @@ export class GithubService {
     url: string,
     ttlSeconds: number = CACHE_TTL,
     cacheKey?: string,
-    bypassCache = false,
+    options: {
+      bypassCache?: boolean;
+      allowStaleOnError?: boolean;
+      parseResponse?: (response: AxiosResponse<T>) => T;
+    } = {},
   ): Promise<T> {
     const key = cacheKey || `github_raw_get:${url}`;
-    const rawEntry = bypassCache
+    const rawEntry = options.bypassCache
       ? undefined
       : this.cacheService.getRawEntry<T>(key);
 
@@ -168,10 +181,13 @@ export class GithubService {
       }
 
       const newEtag = response.headers ? response.headers['etag'] : undefined;
-      this.cacheService.set(key, response.data, ttlSeconds, newEtag);
-      return response.data;
+      const data = options.parseResponse
+        ? options.parseResponse(response)
+        : response.data;
+      this.cacheService.set(key, data, ttlSeconds, newEtag);
+      return data;
     } catch (error) {
-      if (rawEntry) {
+      if (rawEntry && options.allowStaleOnError !== false) {
         this.logger.warn(
           `GitHub API request failed, falling back to cached entry for: ${url}`,
         );
@@ -345,12 +361,9 @@ export class GithubService {
     const cacheKey = `repo_${this.orgName}_${repoName}`;
     const url = `${this.baseUrl}/repos/${this.orgName}/${repoName}`;
     try {
-      return await this.githubGet<GithubRepo>(
-        url,
-        CACHE_TTL,
-        cacheKey,
+      return await this.githubGet<GithubRepo>(url, CACHE_TTL, cacheKey, {
         bypassCache,
-      );
+      });
     } catch (error: unknown) {
       if (error instanceof AxiosError && error.response?.status === 404) {
         if (bypassCache) {
@@ -509,7 +522,7 @@ export class GithubService {
     }
 
     try {
-      const pageUrl = `${this.baseUrl}/repos/${orgName}/${repoName}/contributors?per_page=100&page=1`;
+      const pageUrl = `${this.baseUrl}/repos/${orgName}/${repoName}/contributors?per_page=${REPO_CONTRIBUTOR_PAGE_SIZE}&page=1`;
       const contributors = await this.githubGet<any[]>(pageUrl);
       this.cacheService.set(cacheKey, contributors, 600);
       return contributors;
@@ -518,6 +531,43 @@ export class GithubService {
       this.cacheService.set(cacheKey, [], 300);
       return [];
     }
+  }
+
+  async getRepoContributorSnapshot(
+    orgName: string,
+    repoName: string,
+  ): Promise<GithubContributor[]> {
+    const pageUrl = `${this.baseUrl}/repos/${orgName}/${repoName}/contributors?per_page=${REPO_CONTRIBUTOR_PAGE_SIZE}&page=1`;
+    const cacheKey = `github_contributor_snapshot:${orgName.toLowerCase()}/${repoName.toLowerCase()}`;
+
+    return this.githubGet<GithubContributor[]>(pageUrl, CACHE_TTL, cacheKey, {
+      allowStaleOnError: false,
+      parseResponse: ({ status, data }) => {
+        if (status === 204) return [];
+
+        if (
+          status !== 200 ||
+          !Array.isArray(data) ||
+          !data.every(
+            (entry) =>
+              entry &&
+              Number.isSafeInteger(entry.id) &&
+              entry.id > 0 &&
+              typeof entry.login === 'string' &&
+              entry.login.length > 0 &&
+              typeof entry.avatar_url === 'string' &&
+              (entry.html_url === undefined ||
+                typeof entry.html_url === 'string') &&
+              Number.isInteger(entry.contributions) &&
+              entry.contributions >= 0,
+          )
+        ) {
+          throw new Error('Invalid GitHub contributor snapshot');
+        }
+
+        return data;
+      },
+    });
   }
 
   async searchUserIssues(username: string): Promise<any[]> {

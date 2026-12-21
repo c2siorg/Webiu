@@ -6,6 +6,8 @@ import { GithubService } from '../github/github.service';
 import { RepositorySyncService } from './repository-sync.service';
 import { Repository as RepositoryEntity } from '../database/entities/repository.entity';
 
+const CONTRIBUTOR_REFRESH_BATCH_SIZE = 10;
+
 @Injectable()
 export class RepositoryReconciliationService {
   private readonly logger = new Logger(RepositoryReconciliationService.name);
@@ -34,6 +36,7 @@ export class RepositoryReconciliationService {
       const dbRepoMap = new Map(
         dbRepos.map((repo) => [repo.githubRepoId, repo]),
       );
+      const contributorRefreshCandidates: RepositoryEntity[] = [];
 
       // 3. Reconcile GitHub -> Database (drift detection & missing repositories)
       for (const [gitId, gitRepo] of githubRepoMap.entries()) {
@@ -84,6 +87,8 @@ export class RepositoryReconciliationService {
               gitRepo,
               'cron',
             );
+          } else if (dbRepo.isActive && !dbRepo.isArchived) {
+            contributorRefreshCandidates.push(dbRepo);
           }
         } catch (error) {
           this.logger.error(
@@ -122,6 +127,29 @@ export class RepositoryReconciliationService {
               error.message,
             );
           }
+        }
+      }
+
+      contributorRefreshCandidates.sort(
+        (left, right) =>
+          (left.lastContributorRefreshAttemptAt?.getTime() ??
+            Number.MIN_SAFE_INTEGER) -
+            (right.lastContributorRefreshAttemptAt?.getTime() ??
+              Number.MIN_SAFE_INTEGER) ||
+          left.githubRepoId.localeCompare(right.githubRepoId),
+      );
+
+      for (const repo of contributorRefreshCandidates.slice(
+        0,
+        CONTRIBUTOR_REFRESH_BATCH_SIZE,
+      )) {
+        try {
+          await this.repositorySyncService.refreshRepositoryContributors(repo);
+        } catch (error) {
+          this.logger.error(
+            `Reconciliation failed to refresh contributors for ${repo.name}:`,
+            error.message,
+          );
         }
       }
 
