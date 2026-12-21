@@ -169,7 +169,10 @@ export async function configCommand() {
         code = code.replace(/themeAccent:\s*'#[0-9A-Fa-f]{6}'/, `themeAccent: '${updates['THEME_ACCENT']}'`);
       }
       if (updates['ORG_NAME']) {
-        code = code.replace(/orgName:\s*'.*?'/, `orgName: '${updates['ORG_NAME']}'`);
+        code = code.replace(
+          /^([ \t]*orgName:[ \t]*)['"].*(?=,[ \t]*$)/m,
+          (_match, prefix: string) => `${prefix}${JSON.stringify(updates['ORG_NAME'])}`,
+        );
       }
       if (newNavbarSections) {
         code = code.replace(/navbarSections:\s*\[.*?\]/s, `navbarSections: ${JSON.stringify(newNavbarSections)}`);

@@ -651,7 +651,7 @@ export interface AppConfig {
 }
 
 const DEFAULT_CONFIG: AppConfig = {
-  orgName: '${orgName}',
+  orgName: ${JSON.stringify(orgName)},
   githubOrg: '${githubOrg}',
   orgType: '${orgType}',
   themeAccent: '${themeAccent}',
@@ -1210,7 +1210,10 @@ ${newLine}`;
         code = code.replace(/themeAccent:\s*'#[0-9A-Fa-f]{6}'/, `themeAccent: '${updates["THEME_ACCENT"]}'`);
       }
       if (updates["ORG_NAME"]) {
-        code = code.replace(/orgName:\s*'.*?'/, `orgName: '${updates["ORG_NAME"]}'`);
+        code = code.replace(
+          /^([ \t]*orgName:[ \t]*)['"].*(?=,[ \t]*$)/m,
+          (_match, prefix) => `${prefix}${JSON.stringify(updates["ORG_NAME"])}`
+        );
       }
       if (newNavbarSections) {
         code = code.replace(/navbarSections:\s*\[.*?\]/s, `navbarSections: ${JSON.stringify(newNavbarSections)}`);
