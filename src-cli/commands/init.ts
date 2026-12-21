@@ -95,7 +95,7 @@ export async function initCommand(options: { name?: string }) {
   summary.dbStrategy = dbStrategy;
   printLiveSummaryCard(summary);
 
-  let databaseUrl = 'postgresql://postgres:postgres@localhost:5433/webiu_db';
+  let databaseUrl = 'postgresql://postgres:postgres@localhost:5433/webiu';
   if (dbStrategy === 'remote-postgres') {
     databaseUrl = await input({
       message: 'Enter your PostgreSQL Connection String URL:',
