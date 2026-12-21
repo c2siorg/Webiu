@@ -662,6 +662,31 @@ export class GithubService {
     }
   }
 
+  /**
+   * Open, unassigned issues across the org carrying a beginner-friendly
+   * label, newest first. One Search API call (the first 100 results).
+   */
+  async searchBeginnerIssues(): Promise<{
+    total_count: number;
+    items: any[];
+  }> {
+    // Commas between label values mean OR in GitHub search.
+    const q =
+      `user:${this.orgName} is:issue is:open archived:false no:assignee ` +
+      `label:"good first issue","good-first-issue","beginner","easy"`;
+    const url = `${this.baseUrl}/search/issues?q=${encodeURIComponent(q)}&sort=created&order=desc&per_page=100`;
+
+    const data = await this.githubGet<any>(
+      url,
+      CACHE_TTL,
+      `beginner_issues:${this.orgName}`,
+    );
+    return {
+      total_count: data?.total_count ?? 0,
+      items: data?.items ?? [],
+    };
+  }
+
   async searchOrgRepos(query: string): Promise<any[]> {
     const normalizedQuery = query.toLowerCase();
     const cacheKey = `search_repos:${normalizedQuery}:${this.orgName}`;

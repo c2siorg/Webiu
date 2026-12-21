@@ -319,7 +319,7 @@ describe('RepositorySyncService', () => {
         visibility: 'public',
       });
 
-      await service.syncSingleRepository('repo-one', 'webhook');
+      await service.syncSingleRepository('repo-one', '12345');
 
       expect(githubServiceMock.getRepo).toHaveBeenCalledWith('repo-one', true);
       expect(repoRepositoryMock.save).toHaveBeenCalledWith(
@@ -333,15 +333,34 @@ describe('RepositorySyncService', () => {
 
     it('should deactivate repository when getRepo returns null', async () => {
       githubServiceMock.getRepo.mockResolvedValueOnce(null);
-      const deleteSpy = jest
-        .spyOn(service, 'deleteRepository')
-        .mockResolvedValueOnce(undefined);
+      await service.syncSingleRepository('repo-one', '12345');
 
-      await service.syncSingleRepository('repo-one', 'webhook');
-
-      expect(githubServiceMock.getRepo).toHaveBeenCalledWith('repo-one', true);
-      expect(deleteSpy).toHaveBeenCalledWith('repo-one', 'webhook');
+      expect(repoRepositoryMock.update).toHaveBeenCalledWith(
+        { githubRepoId: '12345', name: 'repo-one' },
+        expect.objectContaining({ isActive: false }),
+      );
     });
+  });
+
+  it('does not sync a replacement in response to a webhook for the old ID', async () => {
+    githubServiceMock.getRepo.mockResolvedValueOnce({
+      id: 12346,
+      name: 'repo-one',
+    });
+
+    await service.syncSingleRepository('repo-one', '12345');
+
+    expect(repoRepositoryMock.save).not.toHaveBeenCalled();
+    expect(repoRepositoryMock.update).not.toHaveBeenCalled();
+  });
+
+  it('deactivates the GitHub ID from the deletion event', async () => {
+    await service.deleteRepository('repo-one', '12345');
+
+    expect(repoRepositoryMock.update).toHaveBeenCalledWith(
+      { githubRepoId: '12345' },
+      expect.objectContaining({ isActive: false }),
+    );
   });
 });
 

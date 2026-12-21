@@ -389,4 +389,50 @@ describe('GithubService', () => {
       expect(mockedAxios.get).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('searchBeginnerIssues', () => {
+    it('should search open, unassigned issues with beginner labels in the org', async () => {
+      mockedAxios.get.mockResolvedValueOnce({
+        status: 200,
+        data: { total_count: 1, items: [{ number: 42 }] },
+        headers: {},
+      });
+
+      const result = await service.searchBeginnerIssues();
+
+      const url = new URL(mockedAxios.get.mock.calls.at(-1)[0] as string);
+      expect(url.searchParams.get('q')).toBe(
+        'user:c2siorg is:issue is:open archived:false no:assignee ' +
+          'label:"good first issue","good-first-issue","beginner","easy"',
+      );
+      expect(url.searchParams.get('per_page')).toBe('100');
+      expect(result).toEqual({ total_count: 1, items: [{ number: 42 }] });
+    });
+
+    it('should cache the search', async () => {
+      mockedAxios.get.mockResolvedValueOnce({
+        status: 200,
+        data: { total_count: 0, items: [] },
+        headers: {},
+      });
+
+      await service.searchBeginnerIssues();
+      await service.searchBeginnerIssues();
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('should return an empty list when GitHub returns no items', async () => {
+      mockedAxios.get.mockResolvedValueOnce({
+        status: 200,
+        data: {},
+        headers: {},
+      });
+
+      await expect(service.searchBeginnerIssues()).resolves.toEqual({
+        total_count: 0,
+        items: [],
+      });
+    });
+  });
 });

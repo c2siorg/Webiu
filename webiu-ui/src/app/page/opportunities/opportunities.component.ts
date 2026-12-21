@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { OpportunitiesData } from '../../common/data/opportunities';
 import { RevealOnScrollDirective } from '../../shared/reveal-on-scroll.directive';
 import { OpportunityService, Opportunity } from '../../services/opportunity.service';
+import { BeginnerIssuesComponent } from '../../components/beginner-issues/beginner-issues.component';
 
 @Component({
   selector: 'app-opportunities',
   standalone: true,
-  imports: [CommonModule, RevealOnScrollDirective],
+  imports: [CommonModule, RevealOnScrollDirective, BeginnerIssuesComponent],
   templateUrl: './opportunities.component.html',
   styleUrl: './opportunities.component.scss'
   })

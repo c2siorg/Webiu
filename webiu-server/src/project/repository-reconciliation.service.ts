@@ -29,6 +29,7 @@ export class RepositoryReconciliationService {
       const githubRepoMap = new Map(
         githubRepos.map((repo) => [String(repo.id), repo]),
       );
+      const githubRepoNames = new Set(githubRepos.map((repo) => repo.name));
 
       // 2. Fetch all repositories from database
       const dbRepos = await this.repoRepository.find();
@@ -109,19 +110,23 @@ export class RepositoryReconciliationService {
       for (const [dbId, dbRepo] of dbRepoMap.entries()) {
         if (!dbRepo.isActive) continue;
 
-        if (!githubRepoMap.has(dbId)) {
+        // A replacement with the same name retires its previous owner on save.
+        if (!githubRepoMap.has(dbId) && !githubRepoNames.has(dbRepo.name)) {
           this.logger.log(
             `Reconciliation: Repository ${dbRepo.name} no longer exists on GitHub. Marking inactive...`,
           );
-          const reconciledAt = new Date();
-          await this.repoRepository.update(dbRepo.id, {
-            isActive: false,
-            syncStatus: 'success',
-            syncError: null,
-            reconciliationSource: 'cron',
-            lastSyncedAt: reconciledAt,
-            lastReconciliationAt: reconciledAt,
-          });
+          try {
+            await this.repositorySyncService.deleteRepository(
+              dbRepo.name,
+              dbId,
+              'cron',
+            );
+          } catch (error) {
+            this.logger.error(
+              `Failed to verify missing repository ${dbRepo.name}:`,
+              error.message,
+            );
+          }
         }
       }
 
