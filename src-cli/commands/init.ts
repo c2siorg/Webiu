@@ -286,7 +286,7 @@ export interface AppConfig {
 }
 
 const DEFAULT_CONFIG: AppConfig = {
-  orgName: '${orgName}',
+  orgName: ${JSON.stringify(orgName)},
   githubOrg: '${githubOrg}',
   orgType: '${orgType}',
   themeAccent: '${themeAccent}',
