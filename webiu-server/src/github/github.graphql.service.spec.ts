@@ -1,3 +1,4 @@
+import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
@@ -114,6 +115,92 @@ describe('GithubGraphqlService', () => {
 
       expect(result).toEqual({ Webiu: 0 });
       expect(cacheService.get<number>('pull_count_c2siorg_Webiu')).toBeNull();
+    });
+
+    it('deduplicates duplicate repoNames on a cache miss', async () => {
+      mockedAxios.post.mockResolvedValue({
+        data: {
+          data: {
+            repo_0: { pullRequests: { totalCount: 12 } },
+          },
+        },
+      });
+
+      const result = await service.getBulkPullCounts(['Webiu', 'Webiu']);
+
+      expect(result).toEqual({ Webiu: 12 });
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      const [, body] = mockedAxios.post.mock.calls[0] as [
+        string,
+        { query: string; variables: Record<string, string> },
+      ];
+      expect(body.variables).toEqual({
+        owner: 'c2siorg',
+        name_0: 'Webiu',
+      });
+      expect(body.query).not.toContain('$name_1');
+    });
+
+    it('caches a legitimate 0 PR count and serves it from cache afterwards', async () => {
+      mockedAxios.post.mockResolvedValue({
+        data: {
+          data: {
+            repo_0: { pullRequests: { totalCount: 0 } },
+          },
+        },
+      });
+
+      const first = await service.getBulkPullCounts(['empty-repo']);
+      const second = await service.getBulkPullCounts(['empty-repo']);
+
+      expect(first).toEqual({ 'empty-repo': 0 });
+      expect(second).toEqual({ 'empty-repo': 0 });
+      expect(cacheService.get<number>('pull_count_c2siorg_empty-repo')).toBe(0);
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('searchUserPullRequests', () => {
+    it('rejects invalid GitHub usernames', async () => {
+      await expect(service.searchUserPullRequests('')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        service.searchUserPullRequests('bad_user!'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    });
+
+    it('fetches and caches pull requests for a valid username', async () => {
+      const nodes = [
+        {
+          title: 'Fix bug',
+          createdAt: '2026-01-01T00:00:00Z',
+          mergedAt: null,
+          state: 'OPEN',
+          url: 'https://github.com/c2siorg/Webiu/pull/1',
+          repository: { name: 'Webiu' },
+        },
+      ];
+      mockedAxios.post.mockResolvedValue({
+        data: { data: { search: { nodes } } },
+      });
+
+      const first = await service.searchUserPullRequests('Inkesk-Dozing');
+      const second = await service.searchUserPullRequests('Inkesk-Dozing');
+
+      expect(first).toEqual(nodes);
+      expect(second).toEqual(nodes);
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      expect(cacheService.get('graphql_prs_inkesk-dozing')).toEqual(nodes);
+    });
+
+    it('throws InternalServerErrorException when GraphQL data is missing', async () => {
+      mockedAxios.post.mockResolvedValue({ data: {} });
+
+      await expect(
+        service.searchUserPullRequests('Inkesk-Dozing'),
+      ).rejects.toThrow(InternalServerErrorException);
     });
   });
 });

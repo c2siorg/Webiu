@@ -107,7 +107,7 @@ export class GithubGraphqlService {
     const results: Record<string, number> = {};
     const missingRepos: string[] = [];
 
-    for (const name of repoNames) {
+    for (const name of new Set(repoNames)) {
       const cacheKey = `pull_count_${this.orgName}_${name}`;
       const cached = this.cacheService.get<number>(cacheKey);
       if (cached !== null && cached !== undefined) {
