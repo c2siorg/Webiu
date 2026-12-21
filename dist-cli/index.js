@@ -145,7 +145,23 @@ function printFinalVictoryScreen(config) {
     const len = label.length + val.length + (hex ? 6 : 4);
     if (len > maxLen) maxLen = len;
   }
-  const width = Math.max(72, maxLen + 4);
+  const nextSteps = [`cd ${import_chalk.default.cyan(config.projectName)}`];
+  if (config.dbStrategy === "docker-postgres") {
+    nextSteps.push(`docker compose up -d ${import_chalk.default.gray("(Starts PostgreSQL container)")}`);
+  }
+  if (config.blankGithubEnv.length > 0) {
+    const keys = import_chalk.default.cyan(config.blankGithubEnv.join(", "));
+    nextSteps.push(`Unset blank shell exports for ${keys}`);
+  }
+  if (config.missingGithubEnv.length > 0) {
+    const keys = import_chalk.default.cyan(config.missingGithubEnv.join(", "));
+    nextSteps.push(`Set ${keys} in ${import_chalk.default.cyan("webiu-server/.env")}`);
+  }
+  nextSteps.push(`webiu dev ${import_chalk.default.gray("(Launches UI + API servers)")}`);
+  const stepRows = nextSteps.map(
+    (step, index) => `  ${import_chalk.default.gray(`${index + 1}.`)} ${step}`
+  );
+  const width = Math.max(72, maxLen + 4, ...stepRows.map(visibleLength));
   const border = import_chalk.default.hex("#10B981")("\u2550".repeat(width));
   const corner = import_chalk.default.hex("#10B981");
   console.log(corner("\u2554") + border + corner("\u2557"));
@@ -158,16 +174,8 @@ function printFinalVictoryScreen(config) {
   console.log(corner("\u255F") + import_chalk.default.hex("#10B981")("\u2500".repeat(width)) + corner("\u2562"));
   const headerText = `  ${import_chalk.default.bold.yellow("\u{1F680} NEXT STEPS TO GET STARTED:")}`;
   console.log(corner("\u2551") + headerText + " ".repeat(Math.max(0, width - visibleLength(headerText))) + corner("\u2551"));
-  const cmd1 = `  ${import_chalk.default.gray("1.")} cd ${import_chalk.default.cyan(config.projectName)}`;
-  console.log(corner("\u2551") + cmd1 + " ".repeat(Math.max(0, width - visibleLength(cmd1))) + corner("\u2551"));
-  if (config.dbStrategy === "docker-postgres") {
-    const cmd2 = `  ${import_chalk.default.gray("2.")} docker compose up -d ${import_chalk.default.gray("(Starts PostgreSQL container)")}`;
-    console.log(corner("\u2551") + cmd2 + " ".repeat(Math.max(0, width - visibleLength(cmd2))) + corner("\u2551"));
-    const cmd3 = `  ${import_chalk.default.gray("3.")} webiu dev             ${import_chalk.default.gray("(Launches UI + API servers)")}`;
-    console.log(corner("\u2551") + cmd3 + " ".repeat(Math.max(0, width - visibleLength(cmd3))) + corner("\u2551"));
-  } else {
-    const cmd2 = `  ${import_chalk.default.gray("2.")} webiu dev             ${import_chalk.default.gray("(Launches UI + API servers)")}`;
-    console.log(corner("\u2551") + cmd2 + " ".repeat(Math.max(0, width - visibleLength(cmd2))) + corner("\u2551"));
+  for (const row of stepRows) {
+    console.log(corner("\u2551") + row + " ".repeat(width - visibleLength(row)) + corner("\u2551"));
   }
   console.log(corner("\u255A") + border + corner("\u255D"));
   console.log("");
@@ -420,6 +428,16 @@ var StepLogger = class {
 
 // src-cli/commands/init.ts
 init_constants();
+var REQUIRED_GITHUB_ENV = ["GITHUB_ACCESS_TOKEN", "GITHUB_WEBHOOK_SECRET"];
+function replaceOrThrow(content, pattern, replacement, filePath, description) {
+  const matches = typeof pattern === "string" ? content.includes(pattern) : new RegExp(pattern.source, pattern.flags).test(content);
+  if (!matches) {
+    throw new Error(
+      `Failed to patch ${filePath}: expected ${description} was not found.`
+    );
+  }
+  return content.replace(pattern, replacement);
+}
 async function initCommand(options) {
   printWelcomeBanner();
   console.log(`${import_chalk4.default.bold.cyan("\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501")}`);
@@ -578,6 +596,7 @@ ${import_chalk4.default.bold.gray("\u2500\u2500 Portal Navigation \u2500\u2500\u
         `DATABASE_SSL=false`,
         `JWT_SECRET="${jwtSecret}"`,
         `GITHUB_ORG_NAME="${githubOrg}"`,
+        ...REQUIRED_GITHUB_ENV.map((key) => `${key}=`),
         `ADMIN_USERNAME="${adminUsername}"`,
         `ADMIN_PASSWORD="${adminPassword}"`,
         `ORG_NAME="${orgName}"`,
@@ -686,15 +705,21 @@ export class AppConfigService {
       if (await import_fs_extra2.default.pathExists(navbarTsPath)) {
         let navTs = await import_fs_extra2.default.readFile(navbarTsPath, "utf-8");
         if (!navTs.includes("AppConfigService")) {
-          navTs = navTs.replace(
+          navTs = replaceOrThrow(
+            navTs,
             /import { SearchService } from '\.\.\/\.\.\/services\/search\.service';/,
             `import { SearchService } from '../../services/search.service';
-import { AppConfigService } from '../../services/app-config.service';`
+import { AppConfigService } from '../../services/app-config.service';`,
+            navbarTsPath,
+            "SearchService import in navbar.component.ts"
           );
-          navTs = navTs.replace(
+          navTs = replaceOrThrow(
+            navTs,
             /private searchService = inject\(SearchService\);/,
             `private searchService = inject(SearchService);
-  private appConfigService = inject(AppConfigService);`
+  private appConfigService = inject(AppConfigService);`,
+            navbarTsPath,
+            "searchService injection in navbar.component.ts"
           );
           const navSectionsLogic = `
   showProjects = ${navbarSections.includes("projects")};
@@ -704,8 +729,14 @@ import { AppConfigService } from '../../services/app-config.service';`
   showOpportunities = ${navbarSections.includes("opportunities")};
   showGsoc = ${navbarSections.includes("gsoc")};
 `;
-          navTs = navTs.replace(/isSunVisible = true;/, `isSunVisible = true;
-${navSectionsLogic}`);
+          navTs = replaceOrThrow(
+            navTs,
+            /isSunVisible = true;/,
+            `isSunVisible = true;
+${navSectionsLogic}`,
+            navbarTsPath,
+            "isSunVisible in navbar.component.ts"
+          );
           const initSub = `
     this.appConfigService.getConfig().subscribe({
       next: (config: import('../../services/app-config.service').AppConfig) => {
@@ -721,7 +752,13 @@ ${navSectionsLogic}`);
       },
     });
 `;
-          navTs = navTs.replace(/ngOnInit\(\): void \{/, `ngOnInit(): void {${initSub}`);
+          navTs = replaceOrThrow(
+            navTs,
+            /ngOnInit\(\): void \{/,
+            `ngOnInit(): void {${initSub}`,
+            navbarTsPath,
+            "ngOnInit() in navbar.component.ts"
+          );
           await import_fs_extra2.default.writeFile(navbarTsPath, navTs);
         }
       }
@@ -729,49 +766,69 @@ ${navSectionsLogic}`);
       if (await import_fs_extra2.default.pathExists(navbarHtmlPath)) {
         let navHtml = await import_fs_extra2.default.readFile(navbarHtmlPath, "utf-8");
         if (!navHtml.includes("@if (showProjects)")) {
-          navHtml = navHtml.replace(
+          navHtml = replaceOrThrow(
+            navHtml,
             /(<a\s+class="navbar__menu__items"\s+\[routerLink\]="\['\/projects'\]"[\s\S]*?<\/a>)/,
             `@if (showProjects) {
       $1
-    }`
+    }`,
+            navbarHtmlPath,
+            "projects navbar link"
           );
-          navHtml = navHtml.replace(
+          navHtml = replaceOrThrow(
+            navHtml,
             /(<a\s+class="navbar__menu__items"\s+\[routerLink\]="\['\/publications'\]"[\s\S]*?<\/a>)/,
             `@if (showPublications) {
       $1
-    }`
+    }`,
+            navbarHtmlPath,
+            "publications navbar link"
           );
-          navHtml = navHtml.replace(
+          navHtml = replaceOrThrow(
+            navHtml,
             /(<a\s+class="navbar__menu__items"\s+\[routerLink\]="\['\/contributors'\]"[\s\S]*?<\/a>)/,
             `@if (showContributors) {
       $1
-    }`
+    }`,
+            navbarHtmlPath,
+            "contributors navbar link"
           );
-          navHtml = navHtml.replace(
+          navHtml = replaceOrThrow(
+            navHtml,
             /(<a\s+class="navbar__menu__items"\s+\[routerLink\]="\['\/community'\]"[\s\S]*?<\/a>)/,
             `@if (showCommunity) {
       $1
-    }`
+    }`,
+            navbarHtmlPath,
+            "community navbar link"
           );
-          navHtml = navHtml.replace(
+          navHtml = replaceOrThrow(
+            navHtml,
             /(<a\s+class="navbar__menu__items"\s+\[routerLink\]="\['\/opportunities'\]"[\s\S]*?<\/a>)/,
             `@if (showOpportunities) {
       $1
-    }`
+    }`,
+            navbarHtmlPath,
+            "opportunities navbar link"
           );
-          navHtml = navHtml.replace(
+          navHtml = replaceOrThrow(
+            navHtml,
             /@if \(showIdeasPage\) \{/,
-            `@if (showGsoc && showIdeasPage) {`
+            `@if (showGsoc && showIdeasPage) {`,
+            navbarHtmlPath,
+            "showIdeasPage condition in navbar.component.html"
           );
           await import_fs_extra2.default.writeFile(navbarHtmlPath, navHtml);
         }
       }
       const heroNoiseTsPath = import_path2.default.join(targetUiDir, "components", "hero-noise-background", "hero-noise-background.component.ts");
       if (await import_fs_extra2.default.pathExists(heroNoiseTsPath)) {
-        let heroTs = await import_fs_extra2.default.readFile(heroNoiseTsPath, "utf-8");
-        heroTs = heroTs.replace(
-          /this\.ambientLight\.color\.setHex\(0x4c1d95\);[\s\S]*?this\.light4\.color\.setHex\(0xd946ef\);/,
-          `const computedStyle = getComputedStyle(document.documentElement);
+        const heroTs = await import_fs_extra2.default.readFile(heroNoiseTsPath, "utf-8");
+        if (!heroTs.includes("getPropertyValue('--theme-accent')")) {
+          const patchedHeroTs = replaceOrThrow(
+            heroTs,
+            /this\.ambientLight\.color\.setHex\(0x4c1d95\);[\s\S]*?this\.light4\.color\.setHex\(0xd946ef\);/,
+            `const computedStyle = getComputedStyle(document.documentElement);
       const accentStr = computedStyle.getPropertyValue('--theme-accent').trim() || '${themeAccent}';
       const themeAccentColor = new THREE.Color(accentStr);
       this.material.color.copy(themeAccentColor);
@@ -780,23 +837,32 @@ ${navSectionsLogic}`);
       this.light1.color.copy(themeAccentColor);
       this.light2.color.copy(themeAccentColor);
       this.light3.color.setHex(0x10b981);
-      this.light4.color.copy(themeAccentColor);`
-        );
-        await import_fs_extra2.default.writeFile(heroNoiseTsPath, heroTs);
+      this.light4.color.copy(themeAccentColor);`,
+            heroNoiseTsPath,
+            "default Three.js lighting in hero-noise-background.component.ts"
+          );
+          await import_fs_extra2.default.writeFile(heroNoiseTsPath, patchedHeroTs);
+        }
       }
       const appCompTsPath = import_path2.default.join(targetUiDir, "app.component.ts");
       if (await import_fs_extra2.default.pathExists(appCompTsPath)) {
         let appTs = await import_fs_extra2.default.readFile(appCompTsPath, "utf-8");
         if (!appTs.includes("AppConfigService")) {
-          appTs = appTs.replace(
+          appTs = replaceOrThrow(
+            appTs,
             /import { SettingsService } from '\.\/services\/settings\.service';/,
             `import { SettingsService } from './services/settings.service';
-import { AppConfigService } from './services/app-config.service';`
+import { AppConfigService } from './services/app-config.service';`,
+            appCompTsPath,
+            "SettingsService import in app.component.ts"
           );
-          appTs = appTs.replace(
+          appTs = replaceOrThrow(
+            appTs,
             /private settingsService = inject\(SettingsService\);/,
             `private settingsService = inject(SettingsService);
-  private appConfigService = inject(AppConfigService);`
+  private appConfigService = inject(AppConfigService);`,
+            appCompTsPath,
+            "settingsService injection in app.component.ts"
           );
           const appInitLogic = `
     this.appConfigService.getConfig().subscribe({
@@ -808,7 +874,13 @@ import { AppConfigService } from './services/app-config.service';`
       },
     });
 `;
-          appTs = appTs.replace(/ngOnInit\(\): void \{/, `ngOnInit(): void {${appInitLogic}`);
+          appTs = replaceOrThrow(
+            appTs,
+            /ngOnInit\(\): void \{/,
+            `ngOnInit(): void {${appInitLogic}`,
+            appCompTsPath,
+            "ngOnInit() in app.component.ts"
+          );
           await import_fs_extra2.default.writeFile(appCompTsPath, appTs);
         }
       }
@@ -816,17 +888,26 @@ import { AppConfigService } from './services/app-config.service';`
     const indexHtmlPath = import_path2.default.join(projectDir, "webiu-ui", "src", "index.html");
     if (await import_fs_extra2.default.pathExists(indexHtmlPath)) {
       let indexHtml = await import_fs_extra2.default.readFile(indexHtmlPath, "utf-8");
-      indexHtml = indexHtml.replace(
+      indexHtml = replaceOrThrow(
+        indexHtml,
         /<title>.*?<\/title>/,
-        `<title>${orgName} \u2014 Community Portal</title>`
+        `<title>${orgName} \u2014 Community Portal</title>`,
+        indexHtmlPath,
+        "<title> in index.html"
       );
-      indexHtml = indexHtml.replace(
+      indexHtml = replaceOrThrow(
+        indexHtml,
         /content="WebiU — Open Source Intelligence Platform"/g,
-        `content="${orgName} \u2014 Community Portal"`
+        `content="${orgName} \u2014 Community Portal"`,
+        indexHtmlPath,
+        "WebiU description metadata in index.html"
       );
-      indexHtml = indexHtml.replace(
+      indexHtml = replaceOrThrow(
+        indexHtml,
         /content="Discover repositories, contributors, research publications, and community activity from C2SI\."/,
-        `content="Discover projects, contributors, publications, and community activity from ${orgName}."`
+        `content="Discover projects, contributors, publications, and community activity from ${orgName}."`,
+        indexHtmlPath,
+        "C2SI description metadata in index.html"
       );
       await import_fs_extra2.default.writeFile(indexHtmlPath, indexHtml);
     }
@@ -840,17 +921,26 @@ import { AppConfigService } from './services/app-config.service';`
     const stylesPath = import_path2.default.join(projectDir, "webiu-ui", "src", "styles.scss");
     if (await import_fs_extra2.default.pathExists(stylesPath)) {
       let stylesContent = await import_fs_extra2.default.readFile(stylesPath, "utf-8");
-      stylesContent = stylesContent.replace(
+      stylesContent = replaceOrThrow(
+        stylesContent,
         /--theme-accent:\s*#[0-9A-Fa-f]{6};/,
-        `--theme-accent:       ${themeAccent};`
+        `--theme-accent:       ${themeAccent};`,
+        stylesPath,
+        "--theme-accent in styles.scss"
       );
-      stylesContent = stylesContent.replace(
+      stylesContent = replaceOrThrow(
+        stylesContent,
         /--theme-accent-dim:\s*rgba\(.*?\);/,
-        `--theme-accent-dim:   ${themeAccent}26;`
+        `--theme-accent-dim:   ${themeAccent}26;`,
+        stylesPath,
+        "--theme-accent-dim in styles.scss"
       );
-      stylesContent = stylesContent.replace(
+      stylesContent = replaceOrThrow(
+        stylesContent,
         /--theme-accent-glow:\s*.*?;/,
-        `--theme-accent-glow:  0 0 24px ${themeAccent}40;`
+        `--theme-accent-glow:  0 0 24px ${themeAccent}40;`,
+        stylesPath,
+        "--theme-accent-glow in styles.scss"
       );
       await import_fs_extra2.default.writeFile(stylesPath, stylesContent);
     }
@@ -880,9 +970,12 @@ import { AppConfigService } from './services/app-config.service';`
           Open Science Lab
         </span>
       </h1>`;
-      homepageHtml = homepageHtml.replace(
+      homepageHtml = replaceOrThrow(
+        homepageHtml,
         /<h1 class="hero-title"[\s\S]*?<\/h1>/,
-        newHeroTitle
+        newHeroTitle,
+        homepagePath,
+        "hero title in homepage.component.html"
       );
       await import_fs_extra2.default.writeFile(homepagePath, homepageHtml);
     }
@@ -897,12 +990,20 @@ import { AppConfigService } from './services/app-config.service';`
     stepLogger.succeedStep("Dependency installation engine ready");
     stepLogger.startStep("Finalizing project scaffolding setup");
     stepLogger.succeedStep(`Project "${projectName}" scaffolded successfully!`);
+    const missingGithubEnv = REQUIRED_GITHUB_ENV.filter(
+      (key) => !process.env[key]?.trim()
+    );
+    const blankGithubEnv = missingGithubEnv.filter(
+      (key) => process.env[key] !== void 0
+    );
     printFinalVictoryScreen({
       projectName,
       orgName,
       themeAccent,
       dbStrategy,
-      navbarSections
+      navbarSections,
+      missingGithubEnv,
+      blankGithubEnv
     });
     const shouldInstall = await (0, import_prompts.confirm)({
       message: `Install all dependencies now? ${import_chalk4.default.gray("(npm install in webiu-server + webiu-ui)")}`,
@@ -910,6 +1011,7 @@ import { AppConfigService } from './services/app-config.service';`
     });
     if (shouldInstall) {
       await runInstall(projectDir);
+      if (missingGithubEnv.length > 0) return;
       const shouldStart = await (0, import_prompts.confirm)({
         message: "Start development servers now?",
         default: true
@@ -1284,7 +1386,20 @@ var import_path5 = __toESM(require("path"));
 var import_fs_extra5 = __toESM(require("fs-extra"));
 var import_net2 = __toESM(require("net"));
 var import_execa2 = __toESM(require("execa"));
+var import_dotenv = require("dotenv");
 init_banner();
+var githubEnvChecks = [
+  {
+    key: "GITHUB_ACCESS_TOKEN",
+    title: "GitHub API Authentication",
+    placeholders: ["your_github_access_token", "your_github_token", "your_token", "ghp_..."]
+  },
+  {
+    key: "GITHUB_WEBHOOK_SECRET",
+    title: "GitHub Webhook Secret",
+    placeholders: ["your_github_webhook_secret", "your_webhook_secret"]
+  }
+];
 function probePort(port, host = "127.0.0.1", timeout = 1200) {
   return new Promise((resolve) => {
     const socket = new import_net2.default.Socket();
@@ -1421,9 +1536,10 @@ async function doctorCommand() {
     let dbHost = "localhost";
     let dbPort = 5433;
     const serverEnvPath = import_path5.default.join(serverDir, ".env");
-    const targetEnvPath = await import_fs_extra5.default.pathExists(serverEnvPath) ? serverEnvPath : envPath;
-    if (await import_fs_extra5.default.pathExists(targetEnvPath)) {
-      const envContent = await import_fs_extra5.default.readFile(targetEnvPath, "utf-8");
+    const hasServerEnv = await import_fs_extra5.default.pathExists(serverEnvPath);
+    const targetEnvPath = hasServerEnv ? serverEnvPath : envPath;
+    const envContent = await import_fs_extra5.default.pathExists(targetEnvPath) ? await import_fs_extra5.default.readFile(targetEnvPath, "utf-8") : void 0;
+    if (envContent !== void 0) {
       const dbMatch = envContent.match(/^DATABASE_URL="?([^"\n]+)"?/m);
       if (dbMatch) {
         const parsed = parseDatabaseUrl2(dbMatch[1]);
@@ -1448,8 +1564,7 @@ async function doctorCommand() {
         fix: "Run `webiu docker:up` or start your local PostgreSQL service"
       });
     }
-    if (await import_fs_extra5.default.pathExists(targetEnvPath)) {
-      const envContent = await import_fs_extra5.default.readFile(targetEnvPath, "utf-8");
+    if (envContent !== void 0) {
       const adminPassMatch = envContent.match(/^ADMIN_PASSWORD="?([^"\n]+)"?/m);
       if (adminPassMatch && adminPassMatch[1] === "admin") {
         results.push({
@@ -1465,21 +1580,21 @@ async function doctorCommand() {
           message: "Custom admin credentials configured"
         });
       }
-      const ghTokenMatch = envContent.match(/^GITHUB_TOKEN="?([^"\n]+)"?/m);
-      if (!ghTokenMatch || !ghTokenMatch[1] || ghTokenMatch[1].includes("your_token")) {
-        results.push({
-          title: "GitHub API Authentication",
-          status: "warn",
-          message: "GitHub API Token missing (rate limits may apply to research data)",
-          fix: 'Add GITHUB_TOKEN="ghp_..." to webiu-server/.env to increase rate limits'
-        });
-      } else {
-        results.push({
-          title: "GitHub API Authentication",
-          status: "ok",
-          message: "GitHub Personal Access Token configured"
-        });
+    }
+    const serverEnv = (0, import_dotenv.parse)(hasServerEnv ? envContent ?? "" : "");
+    for (const { key, title, placeholders } of githubEnvChecks) {
+      const shellValue = process.env[key];
+      const value = (shellValue ?? serverEnv[key])?.trim();
+      if (value && !placeholders.includes(value.toLowerCase())) {
+        results.push({ title, status: "ok", message: `${key} is configured` });
+        continue;
       }
+      results.push({
+        title,
+        status: "error",
+        message: `${key} is required at startup and is missing or set to a placeholder`,
+        fix: shellValue === void 0 ? `Set ${key} in webiu-server/.env` : `Unset or replace ${key} in your shell. If unset, set it in webiu-server/.env`
+      });
     }
   } else {
     results.push({

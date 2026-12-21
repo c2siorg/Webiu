@@ -139,6 +139,8 @@ export function printFinalVictoryScreen(config: {
   themeAccent: string;
   dbStrategy: string;
   navbarSections: string[];
+  missingGithubEnv: readonly string[];
+  blankGithubEnv: readonly string[];
 }): void {
   console.log(gradient(['#10B981', '#00C8FF'])(`
  ════════════════════════════════════════════════════════════════════════
@@ -160,7 +162,24 @@ export function printFinalVictoryScreen(config: {
     if (len > maxLen) maxLen = len;
   }
 
-  const width = Math.max(72, maxLen + 4);
+  const nextSteps = [`cd ${chalk.cyan(config.projectName)}`];
+  if (config.dbStrategy === 'docker-postgres') {
+    nextSteps.push(`docker compose up -d ${chalk.gray('(Starts PostgreSQL container)')}`);
+  }
+  if (config.blankGithubEnv.length > 0) {
+    const keys = chalk.cyan(config.blankGithubEnv.join(', '));
+    nextSteps.push(`Unset blank shell exports for ${keys}`);
+  }
+  if (config.missingGithubEnv.length > 0) {
+    const keys = chalk.cyan(config.missingGithubEnv.join(', '));
+    nextSteps.push(`Set ${keys} in ${chalk.cyan('webiu-server/.env')}`);
+  }
+  nextSteps.push(`webiu dev ${chalk.gray('(Launches UI + API servers)')}`);
+  const stepRows = nextSteps.map(
+    (step, index) => `  ${chalk.gray(`${index + 1}.`)} ${step}`,
+  );
+
+  const width = Math.max(72, maxLen + 4, ...stepRows.map(visibleLength));
   const border = chalk.hex('#10B981')('═'.repeat(width));
   const corner = chalk.hex('#10B981');
 
@@ -178,17 +197,8 @@ export function printFinalVictoryScreen(config: {
   const headerText = `  ${chalk.bold.yellow('🚀 NEXT STEPS TO GET STARTED:')}`;
   console.log(corner('║') + headerText + ' '.repeat(Math.max(0, width - visibleLength(headerText))) + corner('║'));
 
-  const cmd1 = `  ${chalk.gray('1.')} cd ${chalk.cyan(config.projectName)}`;
-  console.log(corner('║') + cmd1 + ' '.repeat(Math.max(0, width - visibleLength(cmd1))) + corner('║'));
-
-  if (config.dbStrategy === 'docker-postgres') {
-    const cmd2 = `  ${chalk.gray('2.')} docker compose up -d ${chalk.gray('(Starts PostgreSQL container)')}`;
-    console.log(corner('║') + cmd2 + ' '.repeat(Math.max(0, width - visibleLength(cmd2))) + corner('║'));
-    const cmd3 = `  ${chalk.gray('3.')} webiu dev             ${chalk.gray('(Launches UI + API servers)')}`;
-    console.log(corner('║') + cmd3 + ' '.repeat(Math.max(0, width - visibleLength(cmd3))) + corner('║'));
-  } else {
-    const cmd2 = `  ${chalk.gray('2.')} webiu dev             ${chalk.gray('(Launches UI + API servers)')}`;
-    console.log(corner('║') + cmd2 + ' '.repeat(Math.max(0, width - visibleLength(cmd2))) + corner('║'));
+  for (const row of stepRows) {
+    console.log(corner('║') + row + ' '.repeat(width - visibleLength(row)) + corner('║'));
   }
 
   console.log(corner('╚') + border + corner('╝'));
