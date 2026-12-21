@@ -444,7 +444,7 @@ export class ProjectService {
         this.githubService.getRepoContributors(this.githubService.org, name),
         this.githubService.getRepoPulls(name).catch(() => []),
         this.githubService
-          .getRepoIssues(this.githubService.org, name)
+          .getRepoIssues(this.githubService.org, name, 'all')
           .catch(() => []),
       ]);
 

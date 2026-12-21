@@ -19,6 +19,7 @@ describe('ProjectService', () => {
     getAllOrgReposSorted: jest.fn(),
     getRepoPullCount: jest.fn(),
     getRepoPulls: jest.fn(),
+    getRepoContributors: jest.fn(),
     getRepoIssues: jest.fn(),
     getRepo: jest.fn(),
     getRepoLanguages: jest.fn(),
@@ -115,6 +116,33 @@ describe('ProjectService', () => {
       await expect(service.getAllProjects(1, 10)).rejects.toThrow(
         InternalServerErrorException,
       );
+    });
+  });
+
+  describe('getProjectContributors', () => {
+    it('counts both open and closed issues authored by the contributor', async () => {
+      const user = { login: 'contributor-one' };
+      const openIssue = { number: 1, user, state: 'open' };
+      const closedIssue = { number: 2, user, state: 'closed' };
+      const pull = { number: 3, user, state: 'open', pull_request: {} };
+      const otherAuthor = {
+        number: 4,
+        user: { login: 'another-user' },
+        state: 'open',
+      };
+
+      mockGithubService.getRepoContributors.mockResolvedValueOnce([user]);
+      mockGithubService.getRepoPulls.mockResolvedValueOnce([]);
+      mockGithubService.getRepoIssues.mockImplementationOnce(
+        async (_org, _repo, state) =>
+          state === 'all'
+            ? [openIssue, closedIssue, pull, otherAuthor]
+            : [openIssue, pull, otherAuthor],
+      );
+
+      const result = await service.getProjectContributors('repo1');
+
+      expect(result).toEqual([expect.objectContaining({ issues_created: 2 })]);
     });
   });
 
