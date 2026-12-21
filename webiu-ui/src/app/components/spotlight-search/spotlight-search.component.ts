@@ -15,8 +15,8 @@ import { ProjectCacheService } from '../../services/project-cache.service';
 import { Project } from '../../page/projects/project.model';
 import { SearchService } from '../../services/search.service';
 import { getLanguageColor } from '../../common/utils/language-colors';
-import { Subject } from 'rxjs';
-import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
+import { of, Subject } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 
 @Component({
   selector: 'app-spotlight-search',
@@ -65,7 +65,9 @@ import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
             </div>
           } @else {
             <div class="spotlight-empty">
-              @if (query.trim().length > 0) {
+              @if (searchUnavailable) {
+                <p role="status">Search is temporarily unavailable. Try again.</p>
+              } @else if (query.trim().length > 0) {
                 <p>No projects found for "{{ query }}"</p>
               } @else {
                 <p>Type to search C2SI projects...</p>
@@ -253,6 +255,7 @@ export class SpotlightSearchComponent implements OnInit {
   query = '';
   results: Project[] = [];
   selectedIndex = 0;
+  searchUnavailable = false;
   private searchSubject = new Subject<string>();
   private isBrowser: boolean;
 
@@ -282,10 +285,16 @@ export class SpotlightSearchComponent implements OnInit {
         debounceTime(200),
         distinctUntilChanged(),
         switchMap((q) => {
+          this.searchUnavailable = false;
           if (!q.trim()) {
-            return [ { repositories: [], total: 0 } ];
+            return of({ repositories: [], total: 0 });
           }
-          return this.projectService.searchProjects(q, 1, 6);
+          return this.projectService.searchProjects(q, 1, 6).pipe(
+            catchError(() => {
+              this.searchUnavailable = true;
+              return of({ repositories: [], total: 0 });
+            }),
+          );
         }),
         takeUntilDestroyed(this.destroyRef)
       )
@@ -320,6 +329,7 @@ export class SpotlightSearchComponent implements OnInit {
     this.query = '';
     this.results = [];
     this.selectedIndex = 0;
+    this.searchUnavailable = false;
     if (!this.searchService.isOpen) {
       this.searchService.open();
     }
