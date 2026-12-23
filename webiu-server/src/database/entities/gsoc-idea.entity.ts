@@ -8,11 +8,16 @@ import {
   ManyToMany,
   JoinTable,
   JoinColumn,
+  Unique,
 } from 'typeorm';
 import { GsocProgram } from './gsoc-program.entity';
 import { GsocMentor } from './gsoc-mentor.entity';
 
+export const GSOC_IDEA_NUMBER_CONSTRAINT =
+  'UQ_gsoc_ideas_program_project_number';
+
 @Entity('gsoc_ideas')
+@Unique(GSOC_IDEA_NUMBER_CONSTRAINT, ['programId', 'projectNumber'])
 export class GsocIdea {
   @PrimaryGeneratedColumn('uuid')
   id: string;
