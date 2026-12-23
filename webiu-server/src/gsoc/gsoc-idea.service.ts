@@ -2,10 +2,14 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
-import { GsocIdea } from '../database/entities/gsoc-idea.entity';
+import { Repository, In, QueryFailedError } from 'typeorm';
+import {
+  GsocIdea,
+  GSOC_IDEA_NUMBER_CONSTRAINT,
+} from '../database/entities/gsoc-idea.entity';
 import { GsocProgram } from '../database/entities/gsoc-program.entity';
 import { GsocMentor } from '../database/entities/gsoc-mentor.entity';
 import { CreateIdeaDto } from './dto/create-idea.dto';
@@ -65,7 +69,7 @@ export class GsocIdeaService {
       mentors,
     });
 
-    const saved = await this.ideaRepository.save(idea);
+    const saved = await this.saveIdea(idea);
 
     if (adminId) {
       await this.auditLogService.createLog({
@@ -140,7 +144,7 @@ export class GsocIdeaService {
     delete scalarFields.mentorIds;
     Object.assign(idea, scalarFields);
 
-    const saved = await this.ideaRepository.save(idea);
+    const saved = await this.saveIdea(idea);
 
     if (adminId) {
       const action =
@@ -159,6 +163,25 @@ export class GsocIdeaService {
     }
 
     return saved;
+  }
+
+  private async saveIdea(idea: GsocIdea): Promise<GsocIdea> {
+    try {
+      return await this.ideaRepository.save(idea);
+    } catch (error) {
+      if (error instanceof QueryFailedError) {
+        const { code, constraint } = error.driverError as {
+          code?: string;
+          constraint?: string;
+        };
+        if (code === '23505' && constraint === GSOC_IDEA_NUMBER_CONSTRAINT) {
+          throw new ConflictException(
+            `Project number ${idea.projectNumber} is already in use in this program. Choose another number.`,
+          );
+        }
+      }
+      throw error;
+    }
   }
 
   async remove(id: string, adminId?: string): Promise<void> {

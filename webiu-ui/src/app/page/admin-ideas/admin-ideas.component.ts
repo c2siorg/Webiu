@@ -1,5 +1,6 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, RouterLinkActive, ActivatedRoute } from '@angular/router';
 import { GsocService, GsocProgram, GsocIdea, GsocMentor } from '../../services/gsoc.service';
@@ -214,7 +215,14 @@ export class AdminIdeasComponent extends AdminBaseComponent implements OnInit {
       this.editingIdeaId = null;
       this.ideaForm = {
         programId: this.selectedProgramId,
-        projectNumber: this.ideas.length + 1,
+        projectNumber:
+          this.ideas.reduce(
+            (highest, current) =>
+              current.programId === this.selectedProgramId
+                ? Math.max(highest, current.projectNumber)
+                : highest,
+            0,
+          ) + 1,
         title: '',
         explanation: '',
         expectedResults: '',
@@ -241,7 +249,8 @@ export class AdminIdeasComponent extends AdminBaseComponent implements OnInit {
             this.showIdeaModal = false;
             this.loadIdeas();
           },
-          error: () => this.toastr.error('Failed to update project idea.')
+          error: (error: HttpErrorResponse) =>
+            this.showIdeaSaveError(error, 'Failed to update project idea.'),
         });
     } else {
       this.gsocService.createIdea(this.ideaForm)
@@ -252,9 +261,18 @@ export class AdminIdeasComponent extends AdminBaseComponent implements OnInit {
             this.showIdeaModal = false;
             this.loadIdeas();
           },
-          error: () => this.toastr.error('Failed to create project idea.')
+          error: (error: HttpErrorResponse) =>
+            this.showIdeaSaveError(error, 'Failed to create project idea.'),
         });
     }
+  }
+
+  private showIdeaSaveError(error: HttpErrorResponse, fallback: string): void {
+    this.toastr.error(
+      error.status === 409 && typeof error.error?.message === 'string'
+        ? error.error.message
+        : fallback,
+    );
   }
 
   deleteIdea(id: string): void {
