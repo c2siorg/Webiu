@@ -40,7 +40,7 @@
     <div class="project-dashboard-grid">
       <div class="grid-main-column">
         <app-project-basic-info [project]="project"></app-project-basic-info>
-        <app-project-contributors [projectName]="projectName!"></app-project-contributors>
+        <app-project-contributors [projectName]="projectName!" [repoUrl]="project.html_url"></app-project-contributors>
       </div>
       <div class="grid-sidebar-column">
         <app-project-insights [projectName]="projectName!"></app-project-insights>
