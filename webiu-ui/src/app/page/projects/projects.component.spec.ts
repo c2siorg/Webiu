@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ProjectsComponent } from './projects.component';
+import { Project } from './project.model';
 import { provideHttpClient } from '@angular/common/http';
 import { provideToastr } from 'ngx-toastr';
 
@@ -22,5 +23,11 @@ describe('ProjectsComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  it('should request counts from the repository owner', () => {
+    const project = { html_url: 'https://github.com/example-org/portal' } as Project;
+
+    expect(component.ownerOf(project)).toBe('example-org');
   });
 });
