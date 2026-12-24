@@ -25,7 +25,6 @@ export class ProjectsComponent implements OnInit {
   displayProjects: Project[] = [];
   searchTerm = '';
   isLoading = true;
-  org = 'c2siorg';
   currentPage = 1;
   projectsPerPage = 9;
   totalPages = 1;
@@ -142,6 +141,10 @@ export class ProjectsComponent implements OnInit {
         }
       },
     });
+  }
+
+  ownerOf(project: Project): string {
+    return new URL(project.html_url).pathname.split('/')[1];
   }
 
   trackByProjectName(index: number, project: Project): string {
