@@ -83,7 +83,7 @@
         track project.name;
         let i = $index
         ) {
-        <app-projects-card [name]="project.name" [org]="org" [repo]="project.name" [description]="project.description || ''"
+        <app-projects-card [name]="project.name" [org]="ownerOf(project)" [repo]="project.name" [description]="project.description || ''"
           [issue]="project.open_issues_count" [link]="project.html_url" [language]="project.language || ''"
           [topics]="project.topics" [createdAt]="project.created_at" [updatedAt]="project.updated_at"
           [pullRequests]="project.pull_requests"
