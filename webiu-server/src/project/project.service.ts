@@ -237,6 +237,11 @@ export class ProjectService {
       this.cacheService.set(cacheKey, result);
       return result;
     } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 404) {
+        throw new NotFoundException(
+          `Repository ${org}/${repo} not found on GitHub`,
+        );
+      }
       this.logger.error(
         'Error fetching issues and PRs:',
         error.response?.data || error.message,
