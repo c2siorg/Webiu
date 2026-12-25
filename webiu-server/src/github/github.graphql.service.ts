@@ -128,6 +128,7 @@ export class GithubGraphqlService {
     const variables: Record<string, string> = { owner: this.orgName };
     const aliases = missingRepos.map((name, index) => {
       variables[`name_${index}`] = name;
+      // Omit `states` filter so totalCount includes open, closed, and merged PRs, matching REST getRepoPullCount (state=all).
       return `repo_${index}: repository(owner: $owner, name: $name_${index}) { pullRequests { totalCount } }`;
     });
 
