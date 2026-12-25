@@ -2,7 +2,9 @@ import {
   Injectable,
   Logger,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
+import { AxiosError } from 'axios';
 import { GithubService } from '../github/github.service';
 
 @Injectable()
@@ -15,6 +17,9 @@ export class UserService {
     try {
       return await this.githubService.getUserFollowersAndFollowing(username);
     } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 404) {
+        throw new NotFoundException(`User ${username} not found on GitHub`);
+      }
       this.logger.error(
         'Error fetching followers and following:',
         error.response ? error.response.data : error.message,
@@ -54,6 +59,9 @@ export class UserService {
     try {
       return await this.githubService.getPublicUserProfile(username);
     } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 404) {
+        throw new NotFoundException(`User ${username} not found on GitHub`);
+      }
       this.logger.error(
         'Error fetching user profile:',
         error.response ? error.response.data : error.message,
