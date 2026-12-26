@@ -593,24 +593,11 @@ export class GithubService {
       `${this.baseUrl}/search/issues?q=author:${username}+user:${this.orgName}+type:pr`,
     );
 
-    // Fetch details for closed PRs to determine if they were merged
-    const enrichedPrs = await Promise.all(
-      prs.map(async (pr) => {
-        // Only fetch details if closed and we don't know if merged (merged_at missing)
-        // Note: Search API results for PRs don't include merged_at at the top level usually
-        if (pr.state === 'closed' && !pr.merged_at && pr.pull_request?.url) {
-          try {
-            const data = await this.githubGet<any>(pr.pull_request.url, 3600);
-            if (data.merged_at) {
-              pr.merged_at = data.merged_at;
-            }
-          } catch {
-            // Ignore errors for individual PR fetches to avoid failing the whole request
-          }
-        }
-        return pr;
-      }),
-    );
+    // Search results carry the merge date under pull_request.
+    const enrichedPrs = prs.map((pr) => ({
+      ...pr,
+      merged_at: pr.pull_request?.merged_at ?? null,
+    }));
 
     // Sort by created_at descending
     enrichedPrs.sort(
