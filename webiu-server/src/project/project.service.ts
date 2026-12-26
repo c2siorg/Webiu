@@ -218,13 +218,19 @@ export class ProjectService {
     }
   }
 
-  async getIssuesAndPr(org: string, repo: string) {
+  async getIssuesAndPr(
+    org: string,
+    repo: string,
+  ): Promise<{ issues: number; pullRequests: number }> {
     if (!org || !repo) {
       throw new BadRequestException('Organization and repository are required');
     }
 
     const cacheKey = `issues_pr_count_${org}_${repo}`;
-    const cached = this.cacheService.get(cacheKey);
+    const cached = this.cacheService.get<{
+      issues: number;
+      pullRequests: number;
+    }>(cacheKey);
     if (cached) return cached;
 
     try {
@@ -267,14 +273,18 @@ export class ProjectService {
         throw new NotFoundException(`Project ${name} not found`);
       }
 
-      // Fetch languages and PR counts
-      const [languages, pulls] = await Promise.all([
+      // Fetch languages, PR counts, and actual open issue count (excluding PRs)
+      const [languages, pulls, issuesAndPr] = await Promise.all([
         this.githubService.getRepoLanguages(name),
         this.githubService.getRepoPulls(name).catch(() => []),
+        this.getIssuesAndPr(this.githubService.org, name).catch(() => null),
       ]);
 
       const result = {
         ...project,
+        ...(issuesAndPr !== null
+          ? { open_issues_count: issuesAndPr.issues }
+          : {}),
         languages,
         pull_requests: pulls.length,
       };
@@ -311,12 +321,14 @@ export class ProjectService {
     if (cached) return cached;
 
     try {
-      const [project, activity, release, languages] = await Promise.all([
-        this.githubService.getRepo(name),
-        this.githubService.getCommitActivity(name),
-        this.githubService.getLatestRelease(name),
-        this.githubService.getRepoLanguages(name),
-      ]);
+      const [project, activity, release, languages, issuesAndPr] =
+        await Promise.all([
+          this.githubService.getRepo(name),
+          this.githubService.getCommitActivity(name),
+          this.githubService.getLatestRelease(name),
+          this.githubService.getRepoLanguages(name),
+          this.getIssuesAndPr(this.githubService.org, name).catch(() => null),
+        ]);
 
       if (!project) {
         throw new NotFoundException(`Project ${name} not found`);
@@ -351,7 +363,10 @@ export class ProjectService {
       if (recentCommits > ACTIVITY_HIGH_COMMITS) activityLevel = 'High';
       else if (recentCommits > 0) activityLevel = 'Medium';
 
-      const openIssues = project.open_issues_count || 0;
+      const openIssues =
+        issuesAndPr !== null
+          ? issuesAndPr.issues
+          : project.open_issues_count || 0;
       const issuesPerYear = openIssues / Math.max(ageInYears, 1);
       const healthStatus =
         issuesPerYear < HEALTH_HEALTHY_ISSUES_PER_YEAR

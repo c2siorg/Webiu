@@ -184,4 +184,22 @@ describe('ProjectBasicInfoComponent', () => {
     const tags = fixture.nativeElement.querySelectorAll('.topic-tag');
     expect(tags.length).toBe(3);
   });
+
+  it('should render the project open_issues_count in the Issues stat pill', () => {
+    setProject({ open_issues_count: 98, pull_requests: 120 });
+
+    const issuesPill: HTMLElement | null = fixture.nativeElement.querySelector(
+      '.stat-pill[title="Issues"] span',
+    );
+    expect(issuesPill?.textContent?.trim()).toBe('98');
+  });
+
+  it('should render 0 when open_issues_count is 0 despite open pull requests', () => {
+    setProject({ open_issues_count: 0, pull_requests: 15 });
+
+    const issuesPill: HTMLElement | null = fixture.nativeElement.querySelector(
+      '.stat-pill[title="Issues"] span',
+    );
+    expect(issuesPill?.textContent?.trim()).toBe('0');
+  });
 });

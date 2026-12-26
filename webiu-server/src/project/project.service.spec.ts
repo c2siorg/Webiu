@@ -22,6 +22,8 @@ describe('ProjectService', () => {
     getRepoIssues: jest.fn(),
     getRepo: jest.fn(),
     getRepoLanguages: jest.fn(),
+    getCommitActivity: jest.fn(),
+    getLatestRelease: jest.fn(),
     searchBeginnerIssues: jest.fn(),
   };
 
@@ -410,6 +412,217 @@ describe('ProjectService', () => {
       await expect(service.getProjectByName('Webiu')).rejects.toThrow(
         InternalServerErrorException,
       );
+    });
+
+    it('should exclude open PRs from open_issues_count (98 issues, 120 PRs -> 98)', async () => {
+      const items = [
+        ...Array.from({ length: 98 }, (_, i) => ({ id: i + 1 })),
+        ...Array.from({ length: 120 }, (_, i) => ({
+          id: i + 1000,
+          pull_request: {},
+        })),
+      ];
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        open_issues_count: 218,
+      });
+      mockGithubService.getRepoLanguages.mockResolvedValue({});
+      mockGithubService.getRepoPulls.mockResolvedValue([]);
+      mockGithubService.getRepoIssues.mockResolvedValue(items);
+
+      const result = (await service.getProjectByName('Webiu')) as any;
+
+      expect(result.open_issues_count).toBe(98);
+      expect(mockGithubService.getRepoIssues).toHaveBeenCalledWith(
+        'c2siorg',
+        'Webiu',
+      );
+    });
+
+    it('should return 0 open issues when all open items are PRs (0 issues, 15 PRs -> 0)', async () => {
+      const items = Array.from({ length: 15 }, (_, i) => ({
+        id: i + 1,
+        pull_request: {},
+      }));
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        open_issues_count: 15,
+      });
+      mockGithubService.getRepoLanguages.mockResolvedValue({});
+      mockGithubService.getRepoPulls.mockResolvedValue([]);
+      mockGithubService.getRepoIssues.mockResolvedValue(items);
+
+      const result = (await service.getProjectByName('Webiu')) as any;
+
+      expect(result.open_issues_count).toBe(0);
+    });
+
+    it('should return all open issues when there are no open PRs (25 issues, 0 PRs -> 25)', async () => {
+      const items = Array.from({ length: 25 }, (_, i) => ({ id: i + 1 }));
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        open_issues_count: 25,
+      });
+      mockGithubService.getRepoLanguages.mockResolvedValue({});
+      mockGithubService.getRepoPulls.mockResolvedValue([]);
+      mockGithubService.getRepoIssues.mockResolvedValue(items);
+
+      const result = (await service.getProjectByName('Webiu')) as any;
+
+      expect(result.open_issues_count).toBe(25);
+    });
+
+    it('should fall back to project open_issues_count when getRepoIssues fails', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        open_issues_count: 218,
+      });
+      mockGithubService.getRepoLanguages.mockResolvedValue({});
+      mockGithubService.getRepoPulls.mockResolvedValue([]);
+      mockGithubService.getRepoIssues.mockRejectedValue(new Error('API error'));
+
+      const result = (await service.getProjectByName('Webiu')) as any;
+
+      expect(result.open_issues_count).toBe(218);
+    });
+  });
+
+  describe('getProjectInsights', () => {
+    const oneYearAgo = () =>
+      new Date(Date.now() - 365 * 24 * 3600 * 1000).toISOString();
+
+    const makeItems = (issues: number, prs: number) => [
+      ...Array.from({ length: issues }, (_, i) => ({ id: i + 1 })),
+      ...Array.from({ length: prs }, (_, i) => ({
+        id: i + 10000,
+        pull_request: {},
+      })),
+    ];
+
+    beforeEach(() => {
+      mockGithubService.getCommitActivity.mockResolvedValue([]);
+      mockGithubService.getLatestRelease.mockResolvedValue(null);
+      mockGithubService.getRepoLanguages.mockResolvedValue({ TypeScript: 100 });
+    });
+
+    it('should use actual open issues excluding PRs (98 issues, 120 PRs -> 98)', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        stargazers_count: 10,
+        open_issues_count: 218,
+        size: 1024,
+        created_at: oneYearAgo(),
+        pushed_at: new Date().toISOString(),
+      });
+      mockGithubService.getRepoIssues.mockResolvedValue(makeItems(98, 120));
+
+      const result = (await service.getProjectInsights('Webiu')) as any;
+
+      expect(result.stats.open_issues).toBe(98);
+      expect(result.stats.health).toBe('Busy');
+    });
+
+    it('should classify health as Healthy when open PRs are high but open issues are low', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        stargazers_count: 10,
+        open_issues_count: 218,
+        size: 1024,
+        created_at: oneYearAgo(),
+        pushed_at: new Date().toISOString(),
+      });
+      mockGithubService.getRepoIssues.mockResolvedValue(makeItems(2, 216));
+
+      const result = (await service.getProjectInsights('Webiu')) as any;
+
+      expect(result.stats.open_issues).toBe(2);
+      expect(result.stats.health).toBe('Healthy');
+    });
+
+    it('should classify health as Moderate based on actual open issues excluding PRs', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        stargazers_count: 10,
+        open_issues_count: 110,
+        size: 1024,
+        created_at: oneYearAgo(),
+        pushed_at: new Date().toISOString(),
+      });
+      mockGithubService.getRepoIssues.mockResolvedValue(makeItems(10, 100));
+
+      const result = (await service.getProjectInsights('Webiu')) as any;
+
+      expect(result.stats.open_issues).toBe(10);
+      expect(result.stats.health).toBe('Moderate');
+    });
+
+    it('should return 0 open issues when only PRs are open (0 issues, 15 PRs -> 0)', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        stargazers_count: 10,
+        open_issues_count: 15,
+        size: 1024,
+        created_at: oneYearAgo(),
+        pushed_at: new Date().toISOString(),
+      });
+      mockGithubService.getRepoIssues.mockResolvedValue(makeItems(0, 15));
+
+      const result = (await service.getProjectInsights('Webiu')) as any;
+
+      expect(result.stats.open_issues).toBe(0);
+      expect(result.stats.health).toBe('Healthy');
+    });
+
+    it('should return exact issue count when there are no PRs (25 issues, 0 PRs -> 25)', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        stargazers_count: 10,
+        open_issues_count: 25,
+        size: 1024,
+        created_at: oneYearAgo(),
+        pushed_at: new Date().toISOString(),
+      });
+      mockGithubService.getRepoIssues.mockResolvedValue(makeItems(25, 0));
+
+      const result = (await service.getProjectInsights('Webiu')) as any;
+
+      expect(result.stats.open_issues).toBe(25);
+      expect(result.stats.health).toBe('Busy');
+    });
+
+    it('should reuse cached issues/PR counts between getProjectByName and getProjectInsights', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        stargazers_count: 10,
+        open_issues_count: 218,
+        size: 1024,
+        created_at: oneYearAgo(),
+        pushed_at: new Date().toISOString(),
+      });
+      mockGithubService.getRepoPulls.mockResolvedValue([]);
+      mockGithubService.getRepoIssues.mockResolvedValue(makeItems(98, 120));
+
+      await service.getProjectByName('Webiu');
+      await service.getProjectInsights('Webiu');
+
+      expect(mockGithubService.getRepoIssues).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fall back to project open_issues_count when getRepoIssues fails', async () => {
+      mockGithubService.getRepo.mockResolvedValue({
+        name: 'Webiu',
+        stargazers_count: 10,
+        open_issues_count: 218,
+        size: 1024,
+        created_at: oneYearAgo(),
+        pushed_at: new Date().toISOString(),
+      });
+      mockGithubService.getRepoIssues.mockRejectedValue(new Error('API error'));
+
+      const result = (await service.getProjectInsights('Webiu')) as any;
+
+      expect(result.stats.open_issues).toBe(218);
+      expect(result.stats.health).toBe('Busy');
     });
   });
 });
