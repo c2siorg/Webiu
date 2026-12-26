@@ -360,10 +360,45 @@ describe('GithubService', () => {
       });
 
       const result = await service.searchUserPullRequests('testuser');
-      expect(result).toEqual([{ id: 1, title: 'PR' }]);
+      expect(result).toEqual([{ id: 1, title: 'PR', merged_at: null }]);
 
       // Cached
       await service.searchUserPullRequests('testuser');
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('should take the merge date from the search results without extra requests', async () => {
+      const prUrl = 'https://api.github.com/repos/c2siorg/repo/pulls';
+      mockedAxios.get
+        .mockResolvedValueOnce({
+          data: {
+            items: [
+              {
+                id: 1,
+                state: 'closed',
+                created_at: '2026-01-02T00:00:00Z',
+                pull_request: {
+                  url: `${prUrl}/1`,
+                  merged_at: '2026-01-03T00:00:00Z',
+                },
+              },
+              {
+                id: 2,
+                state: 'closed',
+                created_at: '2026-01-01T00:00:00Z',
+                pull_request: { url: `${prUrl}/2`, merged_at: null },
+              },
+            ],
+          },
+        })
+        .mockRejectedValue(new Error('GitHub request failed'));
+
+      const result = await service.searchUserPullRequests('testuser');
+
+      expect(result.map((pr) => pr.merged_at)).toEqual([
+        '2026-01-03T00:00:00Z',
+        null,
+      ]);
       expect(mockedAxios.get).toHaveBeenCalledTimes(1);
     });
   });
