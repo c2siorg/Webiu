@@ -148,6 +148,7 @@ export class GithubService {
     options: {
       bypassCache?: boolean;
       allowStaleOnError?: boolean;
+      headers?: Record<string, string>;
       parseResponse?: (response: AxiosResponse<T>) => T;
     } = {},
   ): Promise<T> {
@@ -161,7 +162,7 @@ export class GithubService {
     }
 
     const etag = rawEntry?.etag;
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...options.headers };
     if (etag) {
       headers['If-None-Match'] = etag;
     }
@@ -461,6 +462,30 @@ export class GithubService {
         (error as Error).message,
       );
       return null;
+    }
+  }
+
+  /**
+   * Fetches a repository's README as HTML rendered by GitHub.
+   * Returns null if there is no README (404).
+   */
+  async getRepoReadme(repoName: string): Promise<string | null> {
+    // GitHub sends the same ETag for the JSON and HTML forms of a README, so
+    // this key must not be shared with a request for the JSON form.
+    const cacheKey = `readme_html_${this.orgName}_${repoName}`;
+    const url = `${this.baseUrl}/repos/${this.orgName}/${repoName}/readme`;
+    try {
+      return await this.githubGet<string>(url, CACHE_TTL, cacheKey, {
+        headers: { Accept: 'application/vnd.github.html+json' },
+        // A deleted README must not be answered with its expired copy.
+        allowStaleOnError: false,
+      });
+    } catch (error: unknown) {
+      if (error instanceof AxiosError && error.response?.status === 404) {
+        this.cacheService.set(cacheKey, null, CACHE_TTL);
+        return null;
+      }
+      throw error;
     }
   }
 

@@ -426,6 +426,25 @@ export class ProjectService {
   }
 
   /**
+   * Returns the README as HTML rendered by GitHub, or null when there is none.
+   */
+  async getProjectReadme(name: string): Promise<{ html: string | null }> {
+    if (!name || !/^[a-zA-Z0-9-_\.]+$/.test(name)) {
+      throw new BadRequestException('Invalid project name provided');
+    }
+
+    try {
+      return { html: await this.githubService.getRepoReadme(name) };
+    } catch (error: unknown) {
+      this.logger.error(
+        `Error fetching README for ${name}:`,
+        (error as Error).message,
+      );
+      throw new InternalServerErrorException('Failed to fetch README');
+    }
+  }
+
+  /**
    * Fetches contributors for a repository, enriched with per-user PR and issue stats.
    * Cross-references the repo's PRs and issues to compute merged/closed/open PR counts,
    * issue count, and total commits per contributor.

@@ -6,6 +6,7 @@ import { environment } from '../../environments/environment';
 import {
   Project,
   ProjectInsights,
+  ProjectReadme,
   ProjectResponse,
   Contributor,
 } from '../page/projects/project.model';
@@ -93,6 +94,21 @@ export class ProjectCacheService {
     }
     return this.http.get<ProjectInsights>(
       `${environment.serverUrl}/api/v1/projects/${name}/insights`,
+    ).pipe(
+      tap((res) => this.cache.set(cacheKey, res))
+    );
+  }
+
+  /**
+   * Fetches the project's README, using client-side cache.
+   */
+  getProjectReadme(name: string): Observable<ProjectReadme> {
+    const cacheKey = `project_readme_${name}`;
+    if (this.cache.has(cacheKey)) {
+      return of(this.cache.get(cacheKey));
+    }
+    return this.http.get<ProjectReadme>(
+      `${environment.serverUrl}/api/v1/projects/${name}/readme`,
     ).pipe(
       tap((res) => this.cache.set(cacheKey, res))
     );

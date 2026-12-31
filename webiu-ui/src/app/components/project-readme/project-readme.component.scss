@@ -1,0 +1,158 @@
+.readme-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 2rem;
+  box-shadow: var(--shadow-sm);
+
+  &[open] > .readme-summary i {
+    transform: rotate(180deg);
+  }
+}
+
+.readme-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  h3 {
+    font-size: var(--font-size-xl);
+  }
+
+  i {
+    color: var(--text-secondary);
+    transition: transform var(--transition-fast);
+  }
+}
+
+.readme-status,
+.readme-content {
+  margin-top: 1.5rem;
+}
+
+.readme-status--error {
+  color: var(--error);
+}
+
+/* The README is inserted as HTML, so it has no component style scope. */
+:host ::ng-deep .readme-content {
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+
+  p,
+  ul,
+  ol,
+  dl,
+  pre,
+  table,
+  blockquote,
+  details {
+    margin-bottom: 1rem;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 1.5rem 0 0.75rem;
+  }
+
+  h1 {
+    font-size: var(--font-size-3xl);
+  }
+
+  h2 {
+    font-size: var(--font-size-2xl);
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  h3 {
+    font-size: var(--font-size-xl);
+  }
+
+  h4,
+  h5,
+  h6 {
+    font-size: var(--font-size-base);
+  }
+
+  hr {
+    margin: 1.5rem 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  ul,
+  ol {
+    padding-left: 1.75rem;
+  }
+
+  li > ul,
+  li > ol {
+    margin-bottom: 0;
+  }
+
+  a {
+    text-decoration: underline;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+
+  code,
+  kbd {
+    padding: 0.15em 0.4em;
+    border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font-size: 0.875em;
+  }
+
+  pre {
+    padding: 1rem;
+    overflow-x: auto;
+    overflow-wrap: normal;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+
+    code {
+      padding: 0;
+      background: none;
+      font-size: inherit;
+    }
+  }
+
+  blockquote {
+    padding-left: 1rem;
+    border-left: 4px solid var(--border-strong);
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+    overflow-wrap: normal;
+  }
+
+  th {
+    text-transform: none;
+  }
+
+  summary {
+    cursor: pointer;
+  }
+}

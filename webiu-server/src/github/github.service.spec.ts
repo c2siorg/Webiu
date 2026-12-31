@@ -302,6 +302,98 @@ describe('GithubService', () => {
     });
   });
 
+  describe('getRepoReadme', () => {
+    const url = 'https://api.github.com/repos/c2siorg/Webiu/readme';
+    const cacheKey = 'readme_html_c2siorg_Webiu';
+
+    it('should request rendered HTML and cache it', async () => {
+      mockedAxios.get.mockResolvedValueOnce({
+        status: 200,
+        data: '<h1>Webiu</h1>',
+        headers: {},
+      });
+
+      await expect(service.getRepoReadme('Webiu')).resolves.toBe(
+        '<h1>Webiu</h1>',
+      );
+      await expect(service.getRepoReadme('Webiu')).resolves.toBe(
+        '<h1>Webiu</h1>',
+      );
+
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+      expect(mockedAxios.get).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({
+          headers: {
+            Authorization: 'token test-token',
+            Accept: 'application/vnd.github.html+json',
+          },
+        }),
+      );
+    });
+
+    it('should not reuse a JSON response or ETag cached for the same URL', async () => {
+      cacheService.set(
+        `github_raw_get:${url}`,
+        { content: 'IyBXZWJpdQ==' },
+        300,
+        '"same-etag"',
+      );
+      mockedAxios.get.mockResolvedValueOnce({
+        status: 200,
+        data: '<h1>Webiu</h1>',
+        headers: { etag: '"same-etag"' },
+      });
+
+      await expect(service.getRepoReadme('Webiu')).resolves.toBe(
+        '<h1>Webiu</h1>',
+      );
+      expect(mockedAxios.get.mock.calls[0][1].headers).not.toHaveProperty(
+        'If-None-Match',
+      );
+    });
+
+    it('should keep the Accept header when revalidating an expired copy', async () => {
+      cacheService.set(cacheKey, '<h1>Webiu</h1>', -1, '"etag"');
+      mockedAxios.get.mockResolvedValueOnce({ status: 304, headers: {} });
+
+      await expect(service.getRepoReadme('Webiu')).resolves.toBe(
+        '<h1>Webiu</h1>',
+      );
+      expect(mockedAxios.get.mock.calls[0][1].headers).toMatchObject({
+        Accept: 'application/vnd.github.html+json',
+        'If-None-Match': '"etag"',
+      });
+    });
+
+    it('should return null on 404, even with an expired copy, and cache it', async () => {
+      cacheService.set(cacheKey, '<h1>Deleted</h1>', -1, '"etag"');
+      mockedAxios.get.mockRejectedValueOnce(createAxiosError('Not Found', 404));
+
+      await expect(service.getRepoReadme('Webiu')).resolves.toBeNull();
+      await expect(service.getRepoReadme('Webiu')).resolves.toBeNull();
+      expect(mockedAxios.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('should rethrow other errors without caching them', async () => {
+      mockedAxios.get.mockRejectedValueOnce(
+        createAxiosError('Bad Gateway', 502),
+      );
+      await expect(service.getRepoReadme('Webiu')).rejects.toMatchObject({
+        message: 'Bad Gateway',
+      });
+
+      mockedAxios.get.mockResolvedValueOnce({
+        status: 200,
+        data: '<h1>Webiu</h1>',
+        headers: {},
+      });
+      await expect(service.getRepoReadme('Webiu')).resolves.toBe(
+        '<h1>Webiu</h1>',
+      );
+    });
+  });
+
   describe('getRepoLanguages', () => {
     it('should fetch and cache language breakdown', async () => {
       mockedAxios.get.mockResolvedValueOnce({

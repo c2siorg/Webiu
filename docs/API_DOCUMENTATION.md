@@ -21,6 +21,7 @@ All responses are formatted in JSON. Endpoints are divided into public clientsid
    * [GET /api/v1/projects/tech-stack/:repo](#get-apiv1projectstech-stackrepo)
    * [GET /api/v1/projects/:name](#get-apiv1projectsname)
    * [GET /api/v1/projects/:name/insights](#get-apiv1projectsnameinsights)
+   * [GET /api/v1/projects/:name/readme](#get-apiv1projectsnamereadme)
    * [GET /api/v1/projects/:name/contributors](#get-apiv1projectsnamecontributors)
    * [POST /api/v1/projects/sync](#post-apiv1projectssync)
    * [GET /api/v1/issues/beginner](#get-apiv1issuesbeginner)
@@ -214,6 +215,20 @@ These endpoints serve data regarding GitHub repositories, backed by the PostgreS
     "weeklyCommits": [0, 2, 5, 12, 1, 0]
   }
   ```
+
+### `GET /api/v1/projects/:name/readme`
+* **Access**: Public
+* **Cache**: `Cache-Control: public, max-age=300`
+* **Path Parameters**:
+  * `name`: Repository name.
+* **Purpose**: Returns the repository's README as HTML rendered by GitHub, cached for 5 minutes. Used by the "README" section of the project details page.
+* **Success Response (200 OK)**:
+  ```json
+  { "html": "<div id=\"readme\" data-path=\"README.md\">...</div>" }
+  ```
+* **Notes**: `html` is `null` when GitHub returns 404 (no README). Relative links and images are returned unchanged. The HTML is written by repository authors, so sanitize it before rendering.
+* **Error Response (400)**: `{ "statusCode": 400, "message": "Invalid project name provided", "error": "Bad Request" }`
+* **Error Response (500)**: `{ "statusCode": 500, "message": "Failed to fetch README", "error": "Internal Server Error" }`
 
 ### `GET /api/v1/projects/:name/contributors`
 * **Access**: Public

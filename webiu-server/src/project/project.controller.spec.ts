@@ -18,6 +18,7 @@ describe('ProjectController', () => {
     getProjectByName: jest.fn(),
     getRepoTechStack: jest.fn(),
     getProjectInsights: jest.fn(),
+    getProjectReadme: jest.fn(),
     getProjectContributors: jest.fn(),
     getProjectFilters: jest.fn(),
   };
@@ -142,6 +143,17 @@ describe('ProjectController', () => {
       mockProjectService.getProjectFilters.mockResolvedValue(options);
 
       await expect(controller.getProjectFilters()).resolves.toEqual(options);
+    });
+  });
+
+  describe('getProjectReadme', () => {
+    it('should return the README from the service', async () => {
+      mockProjectService.getProjectReadme.mockResolvedValue({ html: null });
+
+      await expect(controller.getProjectReadme('Webiu')).resolves.toEqual({
+        html: null,
+      });
+      expect(mockProjectService.getProjectReadme).toHaveBeenCalledWith('Webiu');
     });
   });
 
