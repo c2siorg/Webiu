@@ -244,6 +244,12 @@ describe('ProjectsComponent', () => {
     expect(component.ownerOf(project)).toBe('example-org');
   });
 
+  it('should fall back when the repository URL is missing or invalid', () => {
+    for (const html_url of [undefined, '', 'not a url', 'https://github.com']) {
+      expect(component.ownerOf({ html_url } as Project)).toBe('c2siorg');
+    }
+  });
+
   it('should show only the latest results when filters change quickly', () => {
     const slow = new Subject<ProjectResponse>();
     const fast = new Subject<ProjectResponse>();

@@ -280,7 +280,11 @@ export class ProjectsComponent implements OnInit {
   }
 
   ownerOf(project: Project): string {
-    return new URL(project.html_url).pathname.split('/')[1];
+    try {
+      return new URL(project.html_url).pathname.split('/')[1] || 'c2siorg';
+    } catch {
+      return 'c2siorg';
+    }
   }
 
   trackByProjectName(index: number, project: Project): string {
