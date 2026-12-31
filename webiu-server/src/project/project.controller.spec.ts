@@ -61,7 +61,7 @@ describe('ProjectController', () => {
 
   describe('syncRepositories', () => {
     it('should call syncService.syncRepositories and return success', async () => {
-      mockRepositorySyncService.syncRepositories.mockResolvedValue(undefined);
+      mockRepositorySyncService.syncRepositories.mockResolvedValue([]);
 
       const result = await controller.syncRepositories();
 
@@ -70,6 +70,19 @@ describe('ProjectController', () => {
         message: 'Repositories synchronized successfully',
       });
       expect(syncService.syncRepositories).toHaveBeenCalled();
+    });
+
+    it('should report repositories whose contributors were not refreshed', async () => {
+      mockRepositorySyncService.syncRepositories.mockResolvedValue([
+        'repo-one',
+        'repo-two',
+      ]);
+
+      await expect(controller.syncRepositories()).resolves.toEqual({
+        success: false,
+        message:
+          'Repositories synchronized, but contributors could not be refreshed for: repo-one, repo-two',
+      });
     });
   });
 

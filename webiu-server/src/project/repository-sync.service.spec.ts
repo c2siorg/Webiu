@@ -90,7 +90,7 @@ describe('RepositorySyncService', () => {
 
       const syncSpy = jest
         .spyOn(service, 'syncRepositories')
-        .mockResolvedValue(undefined);
+        .mockResolvedValue([]);
 
       await service.onApplicationBootstrap();
 
@@ -157,6 +157,48 @@ describe('RepositorySyncService', () => {
         githubRepoId: '67890',
       });
       expect(repoRepositoryMock.save).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports a failed contributor refresh and still syncs the other repositories', async () => {
+      githubServiceMock.getAllOrgReposSorted.mockResolvedValue([
+        { id: 1, name: 'repo-one' },
+        { id: 2, name: 'repo-two' },
+      ]);
+      repoRepositoryMock.findOne.mockImplementation(({ where }) =>
+        Promise.resolve({ id: `local-${where.githubRepoId}`, ...where }),
+      );
+      githubServiceMock.getRepoContributorSnapshot.mockImplementation(
+        async (_org: string, name: string) => {
+          if (name === 'repo-one') throw new Error('GitHub HTTP 503');
+          return [];
+        },
+      );
+
+      await expect(service.syncRepositories()).resolves.toEqual(['repo-one']);
+
+      expect(repoRepositoryMock.update).toHaveBeenCalledWith('local-1', {
+        syncStatus: 'failed',
+        syncError: 'Contributor refresh failed: GitHub HTTP 503',
+      });
+      expect(repoContributorRepositoryMock.delete.mock.calls).toEqual([
+        [{ repositoryId: 'local-2' }],
+      ]);
+    });
+
+    it('continues when the failed status cannot be stored', async () => {
+      githubServiceMock.getAllOrgReposSorted.mockResolvedValue([
+        { id: 1, name: 'repo-one' },
+        { id: 2, name: 'repo-two' },
+      ]);
+      githubServiceMock.getRepoContributorSnapshot.mockRejectedValue(
+        new Error('GitHub HTTP 503'),
+      );
+      repoRepositoryMock.update.mockRejectedValue(new Error('DB unavailable'));
+
+      await expect(service.syncRepositories()).resolves.toEqual([
+        'repo-one',
+        'repo-two',
+      ]);
     });
   });
 
@@ -327,6 +369,34 @@ describe('RepositorySyncService', () => {
     expect(githubServiceMock.getRepoContributorSnapshot).not.toHaveBeenCalled();
     expect(repoRepositoryMock.update).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['Contributor refresh failed: GitHub HTTP 503', true],
+    ['Could not confirm GitHub repository 1 owns repo-one', false],
+    [null, false],
+  ])(
+    'after a successful refresh, stored error %p is cleared: %p',
+    async (syncError, cleared) => {
+      const candidate = {
+        id: 'mock-repo-uuid',
+        name: 'repo-one',
+        syncError,
+      } as RepositoryEntity;
+      repoRepositoryMock.findOneBy.mockResolvedValue(candidate);
+
+      await service.refreshRepositoryContributors(candidate);
+
+      const success = [
+        'mock-repo-uuid',
+        { syncStatus: 'success', syncError: null },
+      ];
+      if (cleared) {
+        expect(repoRepositoryMock.update).toHaveBeenCalledWith(...success);
+      } else {
+        expect(repoRepositoryMock.update).not.toHaveBeenCalledWith(...success);
+      }
+    },
+  );
 
   describe('syncSingleRepository', () => {
     it('should bypass cache when fetching repo metadata and persist updated visibility', async () => {

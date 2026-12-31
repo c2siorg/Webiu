@@ -10,6 +10,8 @@ import { Repository as RepositoryEntity } from '../database/entities/repository.
 import { Contributor } from '../database/entities/contributor.entity';
 import { RepositoryContributor } from '../database/entities/repository-contributor.entity';
 
+const CONTRIBUTOR_REFRESH_ERROR = 'Contributor refresh failed';
+
 @Injectable()
 export class RepositorySyncService implements OnApplicationBootstrap {
   private readonly logger = new Logger(RepositorySyncService.name);
@@ -79,9 +81,7 @@ export class RepositorySyncService implements OnApplicationBootstrap {
       );
       this.syncRepositories('bootstrap')
         .then(() => {
-          this.logger.log(
-            'Initial repository synchronization completed successfully.',
-          );
+          this.logger.log('Initial repository synchronization finished.');
         })
         .catch((error) => {
           this.logger.error(
@@ -266,6 +266,12 @@ export class RepositorySyncService implements OnApplicationBootstrap {
       }
 
       await manager.transaction(async (transaction) => {
+        if (repo.syncError?.startsWith(CONTRIBUTOR_REFRESH_ERROR)) {
+          await transaction
+            .getRepository(RepositoryEntity)
+            .update(repo.id, { syncStatus: 'success', syncError: null });
+        }
+
         const contributorRepository = transaction.getRepository(Contributor);
         const links = transaction.getRepository(RepositoryContributor);
         const relationships: Pick<
@@ -310,21 +316,42 @@ export class RepositorySyncService implements OnApplicationBootstrap {
         `Failed to sync contributors for repository ${repo.name}:`,
         error.message,
       );
+      repo.syncStatus = 'failed';
+      repo.syncError = `${CONTRIBUTOR_REFRESH_ERROR}: ${error.message}`;
+      try {
+        await manager.getRepository(RepositoryEntity).update(repo.id, {
+          syncStatus: repo.syncStatus,
+          syncError: repo.syncError,
+        });
+      } catch (err) {
+        this.logger.error(
+          `Failed to record contributor sync failure for repository ${repo.name}:`,
+          err.message,
+        );
+      }
     }
   }
 
-  async syncRepositories(source: string = 'manual'): Promise<void> {
+  /** Returns the names of repositories whose contributors were not refreshed. */
+  async syncRepositories(source: string = 'manual'): Promise<string[]> {
     this.logger.log('Starting repository synchronization with GitHub...');
     const githubRepos = await this.githubService.getAllOrgReposSorted();
+    const failedContributorRefreshes: string[] = [];
 
     for (const gitRepo of githubRepos) {
       const githubRepoId = String(gitRepo.id);
 
       const repo = this.repoRepository.create({ githubRepoId });
-      await this.saveRepositoryData(repo, gitRepo, source);
+      const savedRepo = await this.saveRepositoryData(repo, gitRepo, source);
+      if (savedRepo.syncStatus === 'failed') {
+        failedContributorRefreshes.push(savedRepo.name);
+      }
     }
 
-    this.logger.log(`Synchronized ${githubRepos.length} repositories.`);
+    this.logger.log(
+      `Synchronized ${githubRepos.length} repositories (${failedContributorRefreshes.length} contributor refreshes failed).`,
+    );
+    return failedContributorRefreshes;
   }
 
   async syncSingleRepository(

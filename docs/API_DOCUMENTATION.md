@@ -242,6 +242,13 @@ These endpoints serve data regarding GitHub repositories, backed by the PostgreS
     "message": "Repositories synchronized successfully"
   }
   ```
+* **Incomplete Response**: If GitHub's contributor data could not be fetched for some repositories, their saved contributors are kept, they are marked `syncStatus: "failed"`, and the response names them:
+  ```json
+  {
+    "success": false,
+    "message": "Repositories synchronized, but contributors could not be refreshed for: Webiu"
+  }
+  ```
 
 ### `GET /api/v1/issues/beginner`
 * **Access**: Public

@@ -33,7 +33,14 @@ export class ProjectController {
   @Post('sync')
   @UseGuards(AdminGuard)
   async syncRepositories() {
-    await this.repositorySyncService.syncRepositories();
+    const failedContributorRefreshes =
+      await this.repositorySyncService.syncRepositories();
+    if (failedContributorRefreshes.length > 0) {
+      return {
+        success: false,
+        message: `Repositories synchronized, but contributors could not be refreshed for: ${failedContributorRefreshes.join(', ')}`,
+      };
+    }
     return { success: true, message: 'Repositories synchronized successfully' };
   }
 

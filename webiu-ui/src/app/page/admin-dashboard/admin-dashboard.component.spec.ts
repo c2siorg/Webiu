@@ -64,6 +64,7 @@ describe('AdminDashboardComponent', () => {
           useValue: {
             success: jasmine.createSpy(),
             info: jasmine.createSpy(),
+            warning: jasmine.createSpy(),
             error: jasmine.createSpy(),
           },
         },
@@ -110,6 +111,18 @@ describe('AdminDashboardComponent', () => {
     expect(toastr.info).toHaveBeenCalledWith('Starting manual repository synchronization...', 'Sync Started');
     expect(settingsService.syncRepositories).toHaveBeenCalled();
     expect(toastr.success).toHaveBeenCalledWith('Repositories synchronized successfully.');
+    expect(component.isSyncing).toBe(false);
+  });
+
+  it('should warn and reload the dashboard when the sync is incomplete', () => {
+    (settingsService.syncRepositories as jasmine.Spy).and.returnValue(of({
+      success: false,
+      message: 'Contributors could not be refreshed for: repo-one',
+    }));
+    component.onSync();
+    expect(toastr.warning).toHaveBeenCalledWith('Contributors could not be refreshed for: repo-one');
+    expect(toastr.success).not.toHaveBeenCalled();
+    expect(settingsService.getDashboardSummary).toHaveBeenCalledTimes(2);
     expect(component.isSyncing).toBe(false);
   });
 
