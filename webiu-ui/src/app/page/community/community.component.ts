@@ -70,7 +70,7 @@ export class CommunityComponent implements OnInit {
       .subscribe({
         next: (data) => {
           this.users.forEach((user) => {
-            const social = data[user.login];
+            const social = (data ?? {})[user.login];
             user.followers = social?.followers ?? 0;
             user.following = social?.following ?? 0;
           });

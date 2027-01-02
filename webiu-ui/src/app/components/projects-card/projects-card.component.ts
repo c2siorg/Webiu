@@ -30,8 +30,8 @@ export class ProjectsCardComponent implements OnInit {
   @Input() topics: string[] = [];
   @Input() createdAt!: string;
   @Input() updatedAt!: string;
-  @Input() org!: string;
-  @Input() repo!: string;
+  @Input() org?: string;
+  @Input() repo?: string;
   @Input() stars = 0;
   @Input() forks = 0;
   @Input() size = 0;
@@ -50,13 +50,20 @@ export class ProjectsCardComponent implements OnInit {
   private http = inject(HttpClient);
 
   ngOnInit(): void {
-    if (!this.initialized) {
+    if (this.org && this.repo && !this.initialized) {
       this.fetchIssuesAndPRs();
       this.fetchTechStack();
+    } else {
+      this.initialized = true; // no org/repo: skip the API calls
     }
   }
 
   fetchIssuesAndPRs(): void {
+    if (!this.org || !this.repo) {
+      this.initialized = true;
+      return;
+    }
+
     const apiUrl = `${environment.serverUrl}/api/v1/issues/issuesAndPr?org=${this.org}&repo=${this.repo}`;
     this.http
       .get<{ issues: number; pullRequests: number }>(apiUrl)
