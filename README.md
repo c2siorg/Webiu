@@ -196,7 +196,11 @@ Supported Deployment Targets:
 - **Render**: Generates `render.yaml` blueprint file for single-click fullstack web service and database deployment.
 - **Railway**: Generates `railway.json` infrastructure configuration.
 - **Vercel + Render Hybrid**: Generates `vercel.json` for hosting the Angular frontend on Vercel while connecting to NestJS hosted on Render.
-- **Self-Hosted Docker**: Generates `docker-compose.prod.yml` configured with an Nginx reverse proxy and containerized PostgreSQL database.
+- **Self-Hosted Docker**: Generates `docker-compose.prod.yml` for the Angular UI, NestJS API, and an internal PostgreSQL service.
+
+The Docker option requires Docker Compose 2.17 or later. Complete the required settings in `webiu-server/.env` and put `WEBIU_POSTGRES_PASSWORD` in the project root's `.env` using a URL-safe value such as the output of `openssl rand -hex 32`. Keep the same database password while reusing the PostgreSQL volume.
+
+Run `docker compose -f docker-compose.prod.yml up --build --wait`. Open `http://localhost` for the UI and `http://localhost:5050/health` for the API. For a remote deployment, set `WEBIU_FRONTEND_URL` and `WEBIU_API_URL` in the root `.env` to the public URLs before building.
 
 #### 7. `webiu docker:up`
 Spins up local PostgreSQL database containers in detached mode using Docker Compose.
