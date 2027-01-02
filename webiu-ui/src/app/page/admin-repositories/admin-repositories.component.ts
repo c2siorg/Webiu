@@ -145,8 +145,10 @@ export class AdminRepositoriesComponent extends AdminBaseComponent implements On
     };
 
     // 2. Contributor Distribution (Horizontal)
-    const contribLabels = (data.contributorDistribution || []).map((r: any) => r.name);
-    const contribCounts = (data.contributorDistribution || []).map((r: any) => r.contributorCount);
+    const repositoryParticipation: { name: string; contributorCount: number }[] =
+      data.repositoryParticipation ?? [];
+    const contribLabels = repositoryParticipation.map(({ name }) => name);
+    const contribCounts = repositoryParticipation.map(({ contributorCount }) => contributorCount);
 
     this.contributorChartData = {
       labels: contribLabels,
@@ -214,8 +216,9 @@ export class AdminRepositoriesComponent extends AdminBaseComponent implements On
     };
 
     // 4. Topic Distribution (Doughnut)
-    const topicKeys = Object.keys(data.topicsDistribution || {});
-    const topicVals = Object.values(data.topicsDistribution || {}) as number[];
+    const topics: { topic: string; count: number }[] = data.topicDistribution ?? [];
+    const topicKeys = topics.map(({ topic }) => topic);
+    const topicVals = topics.map(({ count }) => count);
 
     this.topicChartData = {
       labels: topicKeys,
@@ -274,8 +277,9 @@ export class AdminRepositoriesComponent extends AdminBaseComponent implements On
     };
 
     // 6. Language Distribution (Horizontal)
-    const langLabels = (data.languagesDistribution || []).map((l: any) => l.language);
-    const langScores = (data.languagesDistribution || []).map((l: any) => l.repoCount);
+    const languages: { language: string; count: number }[] = data.languageDistribution ?? [];
+    const langLabels = languages.map(({ language }) => language);
+    const langScores = languages.map(({ count }) => count);
 
     this.languageChartData = {
       labels: langLabels,

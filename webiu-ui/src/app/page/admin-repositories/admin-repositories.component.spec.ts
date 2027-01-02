@@ -41,11 +41,11 @@ describe('AdminRepositoriesComponent', () => {
       { name: 'repo-two', forks: 10 },
     ],
     topicDistribution: [
-      { topic: 'typescript', count: 1 },
+      { topic: 'typescript', count: 2 },
       { topic: 'javascript', count: 1 },
     ],
     languageDistribution: [
-      { language: 'TypeScript', count: 1 },
+      { language: 'TypeScript', count: 2 },
       { language: 'JavaScript', count: 1 },
     ],
     visibilityDistribution: {
@@ -112,6 +112,15 @@ describe('AdminRepositoriesComponent', () => {
     expect(component.analyticsData).toBeDefined();
     expect(component.analyticsData.metrics.totalRepositories).toBe(5);
     expect(component.isLoading).toBe(false);
+  });
+
+  it('maps repository analytics labels and counts to the three distribution charts', () => {
+    expect(component.contributorChartData?.labels).toEqual(['repo-one', 'repo-two']);
+    expect(component.contributorChartData?.datasets[0].data).toEqual([8, 2]);
+    expect(component.topicChartData?.labels).toEqual(['typescript', 'javascript']);
+    expect(component.topicChartData?.datasets[0].data).toEqual([2, 1]);
+    expect(component.languageChartData?.labels).toEqual(['TypeScript', 'JavaScript']);
+    expect(component.languageChartData?.datasets[0].data).toEqual([2, 1]);
   });
 
   it('should handle analytics load errors gracefully', () => {
