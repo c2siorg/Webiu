@@ -1,9 +1,11 @@
-import { Component, HostListener, OnInit, inject, PLATFORM_ID } from '@angular/core';
+import { Component, HostListener, OnInit, inject, PLATFORM_ID, DestroyRef } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Router, RouterModule, NavigationEnd } from '@angular/router';
 import { ThemeService } from '../../services/theme.service';
+import { SettingsService } from '../../services/settings.service';
+import { SearchService } from '../../services/search.service';
 import { filter } from 'rxjs/operators';
-import { environment } from '../../../environments/environment';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
   selector: 'app-navbar',
@@ -15,51 +17,52 @@ import { environment } from '../../../environments/environment';
 export class NavbarComponent implements OnInit {
   private router = inject(Router);
   private themeService = inject(ThemeService);
+  private settingsService = inject(SettingsService);
+  private searchService = inject(SearchService);
   private platformId = inject(PLATFORM_ID);
+  private destroyRef = inject(DestroyRef);
 
   isMenuOpen = false;
   isSunVisible = true;
-  isLoggedIn = false;
-  showLoginOptions = false;
-  user: any;
   currentRoute = '/';
+  
+  showIdeasPage = true;
+  currentYear = 2026;
+
+  get currentYearShort(): string {
+    return String(this.currentYear).slice(-2);
+  }
 
   ngOnInit(): void {
     this.isSunVisible = !this.themeService.isDarkMode();
+    this.loadPublicSettings();
     this.router.events
       .pipe(
         filter(
           (event): event is NavigationEnd => event instanceof NavigationEnd,
         ),
+        takeUntilDestroyed(this.destroyRef)
       )
       .subscribe((event: NavigationEnd) => {
         this.currentRoute = event.url;
         this.isMenuOpen = false;
       });
-
-    if (isPlatformBrowser(this.platformId)) {
-      const queryParams = new URLSearchParams(window.location.search);
-      const user = queryParams.get('user');
-      if (user) {
-        try {
-          this.user = JSON.parse(decodeURIComponent(user));
-          this.isLoggedIn = true;
-        } catch (e) {
-          console.warn('Failed to parse user query param:', e);
-          this.user = null;
-          this.isLoggedIn = false;
-        }
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-    }
   }
 
-  toggleLoginOptions(): void {
-    if (this.isLoggedIn) {
-      this.logout();
-    } else {
-      this.showLoginOptions = !this.showLoginOptions;
-    }
+  loadPublicSettings(): void {
+    this.settingsService.getPublicSettings().subscribe({
+      next: (res) => {
+        if (res?.success && res?.settings) {
+          const s = res.settings;
+          this.currentYear = Number(s['gsoc.current_year']) || 2026;
+          this.showIdeasPage = s['gsoc.show_ideas_page'] === true || s['gsoc.show_ideas_page'] === 'true';
+        }
+      },
+      error: () => {
+        this.showIdeasPage = true;
+        this.currentYear = 2026;
+      }
+    });
   }
 
   toggleMenu(): void {
@@ -79,21 +82,9 @@ export class NavbarComponent implements OnInit {
     this.toggleTheme();
   }
 
-  logout(): void {
-    this.isLoggedIn = false;
-    this.user = null;
-  }
-
-  loginWithGoogle(): void {
-    if (isPlatformBrowser(this.platformId)) {
-      window.location.href = `${environment.serverUrl}/auth/google`;
-    }
-  }
-
-  loginWithGitHub(): void {
-    if (isPlatformBrowser(this.platformId)) {
-      window.location.href = `${environment.serverUrl}/auth/github`;
-    }
+  triggerSearch(event: Event): void {
+    event.preventDefault();
+    this.searchService.open();
   }
 
   preventReload(event: Event): void {
@@ -108,19 +99,8 @@ export class NavbarComponent implements OnInit {
   onClickOutside(event: MouseEvent): void {
     if (!isPlatformBrowser(this.platformId)) return;
 
-    const loginOptionsElement = document.querySelector('.login-options');
-    const loginButton = document.querySelector('.Login_Logout');
     const navbarMenu = document.querySelector('#navbarMenu');
     const navigationButtons = document.querySelector('.navigation__buttons');
-
-    // Handle login options closing
-    if (
-      this.showLoginOptions &&
-      !loginOptionsElement?.contains(event.target as Node) &&
-      !loginButton?.contains(event.target as Node)
-    ) {
-      this.showLoginOptions = false;
-    }
 
     // Handle menu closing when clicking outside (but not on the toggle button)
     if (
@@ -134,6 +114,9 @@ export class NavbarComponent implements OnInit {
   }
 
   isRouteActive(route: string): boolean {
+    if (route === '/projects' && this.currentRoute.startsWith('/project')) {
+      return true;
+    }
     return this.currentRoute === route;
   }
 

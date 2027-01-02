@@ -2,15 +2,16 @@ import { Controller, Get, Post, Param, Body, Header } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { UserService } from './user.service';
 import { BatchSocialDto } from './dto/batch-social.dto';
+import { UsernameDto } from '../common/dto/username.dto';
 
-@Controller('api/user')
+@Controller('api/v1/user')
 export class UserController {
   constructor(private userService: UserService) {}
 
   @Get('followersAndFollowing/:username')
   @Header('Cache-Control', 'public, max-age=300')
-  async getFollowersAndFollowing(@Param('username') username: string) {
-    return this.userService.getFollowersAndFollowing(username);
+  async getFollowersAndFollowing(@Param() params: UsernameDto) {
+    return this.userService.getFollowersAndFollowing(params.username);
   }
 
   @Post('batch-social')
@@ -21,7 +22,7 @@ export class UserController {
 
   @Get('profile/:username')
   @Header('Cache-Control', 'public, max-age=300')
-  async getUserProfile(@Param('username') username: string) {
-    return this.userService.getUserProfile(username);
+  async getUserProfile(@Param() params: UsernameDto) {
+    return this.userService.getUserProfile(params.username);
   }
 }

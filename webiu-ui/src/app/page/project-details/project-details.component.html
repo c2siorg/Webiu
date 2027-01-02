@@ -1,0 +1,50 @@
+<div class="project-details-container">
+  <div class="back-navigation">
+    <a routerLink="/projects" class="back-link">
+      <i class="fas fa-arrow-left"></i>
+      <span>Back to Projects</span>
+    </a>
+  </div>
+
+  @if (loading) {
+    <div class="loading-state">
+      <div class="glass-card skeleton-card">
+        <div class="skeleton-line title"></div>
+        <div class="skeleton-line description"></div>
+        <div class="skeleton-grid">
+          <div class="skeleton-box"></div>
+          <div class="skeleton-box"></div>
+          <div class="skeleton-box"></div>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (error) {
+    <div class="error-state glass-card">
+      <p>{{ error }}</p>
+      <button
+        [disabled]="!projectName"
+        (click)="fetchProjectDetails(projectName!)"
+      >
+        Retry
+      </button>
+    </div>
+  }
+
+  @if (!loading && !error && project) {
+    <div class="project-hero">
+      <app-project-orbit [projectName]="projectName!" [project]="project"></app-project-orbit>
+    </div>
+
+    <div class="project-dashboard-grid">
+      <div class="grid-main-column">
+        <app-project-basic-info [project]="project"></app-project-basic-info>
+        <app-project-contributors [projectName]="projectName!" [repoUrl]="project.html_url"></app-project-contributors>
+      </div>
+      <div class="grid-sidebar-column">
+        <app-project-insights [projectName]="projectName!"></app-project-insights>
+      </div>
+    </div>
+  }
+</div>

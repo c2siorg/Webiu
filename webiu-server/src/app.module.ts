@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { GqlThrottlerGuard } from './graphql/gql-throttler.guard';
+import { MaintenanceGuard } from './auth/guards/maintenance.guard';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import * as depthLimit from 'graphql-depth-limit';
@@ -14,10 +16,19 @@ import { ProjectModule } from './project/project.module';
 import { ContributorModule } from './contributor/contributor.module';
 import { UserModule } from './user/user.module';
 import { GraphqlResolversModule } from './graphql/graphql.module';
+import { DatabaseModule } from './database/database.module';
+import { GithubWebhookModule } from './github-webhook/github-webhook.module';
+import { SystemSettingModule } from './system-setting/system-setting.module';
+import { GsocModule } from './gsoc/gsoc.module';
+import { AdminProfileModule } from './admin-profile/admin-profile.module';
+import { AuditLogModule } from './audit-log/audit-log.module';
+import { DashboardModule } from './dashboard/dashboard.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
     // Global rate limit: 30 requests per IP per minute
     ThrottlerModule.forRoot([
       {
@@ -41,18 +52,18 @@ import { GraphqlResolversModule } from './graphql/graphql.module';
     }),
     GraphqlResolversModule,
     CommonModule,
-    // MongooseModule can be re-enabled when MongoDB is needed:
-    // MongooseModule.forRootAsync({
-    //   imports: [ConfigModule],
-    //   useFactory: (configService: ConfigService) => ({
-    //     uri: configService.get<string>('MONGODB_URI'),
-    //   }),
-    //   inject: [ConfigService],
-    // }),
+    DatabaseModule,
     AuthModule,
     ProjectModule,
     ContributorModule,
     UserModule,
+    GithubWebhookModule,
+    SystemSettingModule,
+    GsocModule,
+    AdminProfileModule,
+    AuditLogModule,
+    DashboardModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
   providers: [
@@ -60,6 +71,11 @@ import { GraphqlResolversModule } from './graphql/graphql.module';
     {
       provide: APP_GUARD,
       useClass: GqlThrottlerGuard,
+    },
+    // Enforce Maintenance Mode globally — intercepts HTTP and GraphQL contexts
+    {
+      provide: APP_GUARD,
+      useClass: MaintenanceGuard,
     },
   ],
 })

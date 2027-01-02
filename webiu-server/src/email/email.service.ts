@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 import { getVerifyEmailTemplate } from './templates/verify-email.template';
@@ -22,16 +26,16 @@ export class EmailService {
     email: string,
     verificationToken: string,
   ): Promise<void> {
-    const frontendBaseUrl = this.configService.get<string>(
-      'FRONTEND_BASE_URL',
-      'http://localhost:4200',
+    const backendBaseUrl = this.configService.get<string>(
+      'BACKEND_BASE_URL',
+      `http://localhost:${this.configService.get<number>('PORT', 5050)}`,
     );
 
     const mailOptions = {
       from: `"Webiu" <${this.configService.get<string>('GMAIL_USER')}>`,
       to: email,
       subject: 'Verify Your Email Address',
-      html: getVerifyEmailTemplate(frontendBaseUrl, verificationToken),
+      html: getVerifyEmailTemplate(backendBaseUrl, verificationToken),
     };
 
     try {
@@ -39,7 +43,9 @@ export class EmailService {
       this.logger.log(`Verification email sent to ${email}`);
     } catch (error) {
       this.logger.error('Error sending email:', error);
-      throw new Error('Failed to send verification email');
+      throw new InternalServerErrorException(
+        'Failed to send verification email',
+      );
     }
   }
 }

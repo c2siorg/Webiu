@@ -1,10 +1,22 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service';
 import { GithubService } from '../github/github.service';
-import { InternalServerErrorException, Logger } from '@nestjs/common';
+import {
+  InternalServerErrorException,
+  NotFoundException,
+  Logger,
+} from '@nestjs/common';
+import { AxiosError, AxiosResponse } from 'axios';
+
+const githubError = (status: number) =>
+  new AxiosError('GitHub error', undefined, undefined, undefined, {
+    status,
+    data: { message: 'GitHub error' },
+  } as AxiosResponse);
 
 describe('UserService', () => {
   let service: UserService;
+  let loggerErrorSpy: jest.SpyInstance;
   const mockGithubService = {
     getPublicUserProfile: jest.fn(),
     getUserFollowersAndFollowing: jest.fn(),
@@ -19,7 +31,9 @@ describe('UserService', () => {
     }).compile();
 
     service = module.get<UserService>(UserService);
-    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    loggerErrorSpy = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -48,10 +62,32 @@ describe('UserService', () => {
         service.getFollowersAndFollowing('testuser'),
       ).rejects.toThrow(InternalServerErrorException);
 
-      expect(Logger.prototype.error).toHaveBeenCalledWith(
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
         'Error fetching followers and following:',
         'GitHub API error',
       );
+    });
+
+    it('should throw NotFoundException when GitHub returns 404', async () => {
+      mockGithubService.getUserFollowersAndFollowing.mockRejectedValueOnce(
+        githubError(404),
+      );
+
+      await expect(
+        service.getFollowersAndFollowing('missing-user'),
+      ).rejects.toThrow(NotFoundException);
+      expect(Logger.prototype.error).not.toHaveBeenCalled();
+    });
+
+    it('should throw InternalServerErrorException when GitHub returns 502', async () => {
+      mockGithubService.getUserFollowersAndFollowing.mockRejectedValueOnce(
+        githubError(502),
+      );
+
+      await expect(service.getFollowersAndFollowing('octocat')).rejects.toThrow(
+        InternalServerErrorException,
+      );
+      expect(Logger.prototype.error).toHaveBeenCalled();
     });
   });
 
@@ -71,10 +107,32 @@ describe('UserService', () => {
         InternalServerErrorException,
       );
 
-      expect(Logger.prototype.error).toHaveBeenCalledWith(
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
         'Error fetching user profile:',
         'GitHub API error',
       );
+    });
+
+    it('should throw NotFoundException when GitHub returns 404', async () => {
+      mockGithubService.getPublicUserProfile.mockRejectedValueOnce(
+        githubError(404),
+      );
+
+      await expect(service.getUserProfile('missing-user')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(Logger.prototype.error).not.toHaveBeenCalled();
+    });
+
+    it('should throw InternalServerErrorException when GitHub returns 502', async () => {
+      mockGithubService.getPublicUserProfile.mockRejectedValueOnce(
+        githubError(502),
+      );
+
+      await expect(service.getUserProfile('octocat')).rejects.toThrow(
+        InternalServerErrorException,
+      );
+      expect(Logger.prototype.error).toHaveBeenCalled();
     });
   });
 });

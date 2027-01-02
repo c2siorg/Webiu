@@ -1,39 +1,50 @@
-<div class="navbar">
+<nav class="navbar" aria-label="Main Navigation">
   <a [routerLink]="['/']" class="logo-link" (click)="preventReload($event)">
-    <img
-      src="../../../assets/c2silogo-dark_no_bg.png"
-      alt="C2SI Logo"
-      class="logo"
-    />
+    <picture>
+      <source srcset="assets/c2silogo-dark_no_bg.webp" type="image/webp" />
+      <img
+        src="assets/c2silogo-dark_no_bg.png"
+        alt="C2SI Logo"
+        class="logo"
+        width="104"
+        height="52"
+        fetchpriority="high"
+      />
+    </picture>
   </a>
 
   @if (isMenuOpen) {
-  <div
-    class="menu-overlay"
-    (click)="closeMenu()"
-    (keydown.enter)="closeMenu()"
-    (keydown.space)="closeMenu(); $event.preventDefault()"
-    tabindex="0"
-    role="button"
-    [attr.aria-label]="'Close menu'"
-  ></div>
+    <div
+      class="menu-overlay"
+      (click)="closeMenu()"
+      (keydown.enter)="closeMenu()"
+      (keydown.space)="closeMenu(); $event.preventDefault()"
+      tabindex="0"
+      role="button"
+      [attr.aria-label]="'Close menu'"
+    ></div>
   }
+
   <div
     [ngClass]="{ navbar__menu: true, open: isMenuOpen }"
     id="navbarMenu"
     (click)="$event.stopPropagation()"
     (keydown.enter)="$event.stopPropagation()"
-    (keydown.space)="$event.preventDefault(); $event.stopPropagation()"
     tabindex="0"
   >
-    <!-- Sidebar Header (visible only when open on mobile) -->
+    <!-- Sidebar Header (mobile only) -->
     <div class="sidebar-header">
       <a [routerLink]="['/']" class="logo-link" (click)="closeMenu()">
-        <img
-          src="../../../assets/c2silogo-dark_no_bg.png"
-          alt="C2SI Logo"
-          class="logo"
-        />
+        <picture>
+          <source srcset="assets/c2silogo-dark_no_bg.webp" type="image/webp" />
+          <img
+            src="assets/c2silogo-dark_no_bg.png"
+            alt="C2SI Logo"
+            class="logo"
+            width="104"
+            height="52"
+          />
+        </picture>
       </a>
       <button
         class="sidebar-close-btn"
@@ -45,129 +56,100 @@
       </button>
     </div>
 
-    <div
+    <a
       class="navbar__menu__items"
-      routerLink="/"
+      [routerLink]="['/']"
       [class.active]="isRouteActive('/')"
-      (click)="navigateTo('/')"
-      (keydown.enter)="navigateTo('/')"
-      (keydown.space)="navigateTo('/'); $event.preventDefault()"
-      tabindex="0"
-      role="link"
+      (click)="closeMenu()"
       [attr.aria-label]="'Home'"
     >
       <img src="../../../assets/home.svg" alt="Home Icon" class="menu-icon" />
       <p>Home</p>
-    </div>
-    <div
+    </a>
+
+    <a
       class="navbar__menu__items"
-      routerLink="/projects"
+      [routerLink]="['/projects']"
       [class.active]="isRouteActive('/projects')"
-      (click)="navigateTo('/projects')"
-      (keydown.enter)="navigateTo('/projects')"
-      (keydown.space)="navigateTo('/projects'); $event.preventDefault()"
-      tabindex="0"
-      role="link"
+      (click)="closeMenu()"
       [attr.aria-label]="'Projects'"
     >
       <img src="../../../assets/projects.svg" alt="Projects Icon" class="menu-icon" />
       <p>Projects</p>
-    </div>
-    <div
+    </a>
+
+    <a
       class="navbar__menu__items"
-      routerLink="/publications"
+      [routerLink]="['/publications']"
       [class.active]="isRouteActive('/publications')"
-      (click)="navigateTo('/publications')"
-      (keydown.enter)="navigateTo('/publications')"
-      (keydown.space)="navigateTo('/publications'); $event.preventDefault()"
-      tabindex="0"
-      role="link"
+      (click)="closeMenu()"
       [attr.aria-label]="'Publications'"
     >
       <img src="../../../assets/publications.svg" alt="Publications Icon" class="menu-icon" />
       <p>Publications</p>
-    </div>
-    <div
+    </a>
+
+    <a
       class="navbar__menu__items"
-      routerLink="/contributors"
+      [routerLink]="['/contributors']"
       [class.active]="isRouteActive('/contributors')"
-      (click)="navigateTo('/contributors')"
-      (keydown.enter)="navigateTo('/contributors')"
-      (keydown.space)="navigateTo('/contributors'); $event.preventDefault()"
-      tabindex="0"
-      role="link"
+      (click)="closeMenu()"
       [attr.aria-label]="'Contributors'"
     >
       <img src="../../../assets/contributors.svg" alt="Contributors Icon" class="menu-icon" />
       <p>Contributors</p>
-    </div>
-    <div
+    </a>
+
+    <a
       class="navbar__menu__items"
-      routerLink="/community"
+      [routerLink]="['/community']"
       [class.active]="isRouteActive('/community')"
-      (click)="navigateTo('/community')"
-      (keydown.enter)="navigateTo('/community')"
-      (keydown.space)="navigateTo('/community'); $event.preventDefault()"
-      tabindex="0"
-      role="link"
+      (click)="closeMenu()"
       [attr.aria-label]="'Community'"
     >
       <img src="../../../assets/community.svg" alt="Community Icon" class="menu-icon" />
       <p>Community</p>
-    </div>
-    <div
+    </a>
+
+    <a
       class="navbar__menu__items"
-      routerLink="/gsoc"
-      [class.active]="isRouteActive('/gsoc')"
-      (click)="navigateTo('/gsoc')"
-      (keydown.enter)="navigateTo('/gsoc')"
-      (keydown.space)="navigateTo('/gsoc'); $event.preventDefault()"
-      tabindex="0"
-      role="link"
-      [attr.aria-label]="'Google Summer of Code'"
+      [routerLink]="['/opportunities']"
+      [class.active]="isRouteActive('/opportunities')"
+      (click)="closeMenu()"
+      [attr.aria-label]="'Opportunities'"
     >
-      <img src="../../../assets/gsoc.svg" alt="GSoC Icon" class="menu-icon" />
-      <p>GSoC 26</p>
-    </div>
-    <button
-      class="navbar__menu__items Login_Logout"
-      type="button"
-      (click)="toggleLoginOptions()"
-    >
-      <img
-        [src]="
-          isLoggedIn
-            ? '../../../assets/logout.svg'
-            : '../../../assets/login.svg'
-        "
-        alt="{{ isLoggedIn ? 'Logout Icon' : 'Login Icon' }}"
-        class="login-logout-icon menu-icon"
-      />
-      <p>{{ isLoggedIn ? "Logout" : "Login" }}</p>
-    </button>
+      <img src="../../../assets/opportunities.svg" alt="Opportunities Icon" class="menu-icon" />
+      <p>Opportunities</p>
+    </a>
 
-    @if (isLoggedIn) {
-      <p class="welcome-text">
-        Welcome,<br />
-        {{ user.name }}!
-      </p>
-    }
-
-    @if (showLoginOptions && !isLoggedIn) {
-      <div class="login-options">
-        <button type="button" (click)="loginWithGoogle()">
-          <img src="../../../assets/google.webp" alt="Google Icon" />
-          <p>Login with Google</p>
-        </button>
-        <button type="button" (click)="loginWithGitHub()">
-          <img src="../../../assets/community/github.png" alt="GitHub Icon" />
-          <p>Login with GitHub</p>
-        </button>
-      </div>
+    @if (showIdeasPage) {
+      <a
+        class="navbar__menu__items"
+        [routerLink]="['/gsoc']"
+        [class.active]="isRouteActive('/gsoc')"
+        (click)="closeMenu()"
+        [attr.aria-label]="'Google Summer of Code'"
+      >
+        <img src="../../../assets/gsoc.svg" alt="GSoC Icon" class="menu-icon" />
+        <p>GSoC {{ currentYearShort }}</p>
+      </a>
     }
   </div>
 
   <div class="navbar__right-actions">
+    <button
+      class="search-toggle-btn"
+      type="button"
+      aria-label="Search"
+      title="Search (Shortcut: /)"
+      (click)="triggerSearch($event)"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+    </button>
+
     <button
       class="sun-moon-toggle"
       type="button"
@@ -186,14 +168,69 @@
       class="navigation__buttons"
       (click)="toggleMenu()"
       (keydown.enter)="toggleMenu()"
-      (keydown.space)="toggleMenu(); $event.preventDefault()"
       tabindex="0"
       role="button"
       [attr.aria-label]="isMenuOpen ? 'Close menu' : 'Open menu'"
     >
       <div class="nav-btn">
-        <img src="../../../assets/ham-menu.svg" alt="Open menu" />
+        <div class="hamburger-icon" [class.open]="isMenuOpen">
+          <span></span>
+          <span></span>
+        </div>
       </div>
     </div>
   </div>
-</div>
+</nav>
+
+<!-- Mobile Bottom Navigation Bar -->
+<nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+  <div class="mobile-bottom-nav__items">
+    <a
+      class="mobile-bottom-nav__item"
+      [class.active]="isRouteActive('/')"
+      [routerLink]="['/']"
+      aria-label="Home"
+    >
+      <img src="../../../assets/home.svg" alt="Home" />
+      <span>Home</span>
+    </a>
+    <a
+      class="mobile-bottom-nav__item"
+      [class.active]="isRouteActive('/projects')"
+      [routerLink]="['/projects']"
+      aria-label="Projects"
+    >
+      <img src="../../../assets/projects.svg" alt="Projects" />
+      <span>Projects</span>
+    </a>
+    <a
+      class="mobile-bottom-nav__item"
+      (click)="triggerSearch($event)"
+      (keydown.enter)="triggerSearch($event)"
+      role="button"
+      tabindex="0"
+      aria-label="Search"
+    >
+      <img src="../../../assets/search.svg" alt="Search" />
+      <span>Search</span>
+    </a>
+    <a
+      class="mobile-bottom-nav__item"
+      [class.active]="isRouteActive('/community')"
+      [routerLink]="['/community']"
+      aria-label="Community"
+    >
+      <img src="../../../assets/community.svg" alt="Community" />
+      <span>Community</span>
+    </a>
+    <a
+      class="mobile-bottom-nav__item"
+      [class.active]="isRouteActive('/contributors')"
+      [routerLink]="['/contributors']"
+      aria-label="Contributors"
+    >
+      <img src="../../../assets/contributors.svg" alt="Contributors" />
+      <span>Contributors</span>
+    </a>
+  </div>
+</nav>

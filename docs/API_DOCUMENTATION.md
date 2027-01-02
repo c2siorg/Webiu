@@ -1,8 +1,8 @@
-# WebiU 2.0 — API Documentation
+# WebiU 2.0 — API Documentation Guide
 
-**Base URL (local):** `http://localhost:5050`
+This document describes all API endpoints exposed by the NestJS backend (`webiu-server`). 
 
-All endpoints return JSON. Endpoints that call the GitHub API are cached for **5 minutes** on the backend (in-memory) and also send `Cache-Control: public, max-age=300` headers so browsers and proxies can cache responses too.
+All responses are formatted in JSON. Endpoints are divided into public clientside endpoints, webhook receivers, and restricted administrative panels.
 
 > **Postman Collection:** A ready-to-import Postman collection is available at [`webiu.postman_collection.json`](./webiu.postman_collection.json) (same folder as this file). See [Importing into Postman](#importing-into-postman) at the bottom of this document.
 
@@ -10,658 +10,745 @@ All endpoints return JSON. Endpoints that call the GitHub API are cached for **5
 
 ## Table of Contents
 
-1. [Projects](#1-projects)
-   - [GET /api/projects/projects](#get-apiprojectsprojects)
-   - [GET /api/issues/issuesAndPr](#get-apiissuesissuesandpr)
-2. [Contributors](#2-contributors)
-   - [GET /api/contributor/contributors](#get-apicontributorcontributors)
-   - [GET /api/contributor/issues/:username](#get-apicontributorissuesusername)
-   - [GET /api/contributor/pull-requests/:username](#get-apicontributorpull-requestsusername)
-   - [GET /api/contributor/stats/:username](#get-apicontributorstatsusername)
-3. [Authentication](#3-authentication)
-   - [POST /api/v1/auth/register](#post-apiv1authregister)
-   - [POST /api/v1/auth/login](#post-apiv1authlogin)
-   - [GET /api/v1/auth/verify-email](#get-apiv1authverify-email)
-4. [OAuth](#4-oauth)
-   - [GET /auth/google](#get-authgoogle)
-   - [GET /auth/google/callback](#get-authgooglecallback)
-   - [GET /auth/github](#get-authgithub)
-   - [GET /auth/github/callback](#get-authgithubcallback)
-5. [User](#5-user)
-   - [GET /api/user/followersAndFollowing/:username](#get-apiuserfollowersandfollowingusername)
-6. [Error Reference](#6-error-reference)
-7. [Importing into Postman](#importing-into-postman)
+1. [Authentication Endpoints](#1-authentication-endpoints)
+   * [POST /auth/login](#post-authlogin)
+   * [POST /auth/logout](#post-authlogout)
+   * [GET /auth/me](#get-authme)
+2. [Project & Repository Endpoints](#2-project--repository-endpoints)
+   * [GET /api/v1/projects](#get-apiv1projects)
+   * [GET /api/v1/projects/search](#get-apiv1projectssearch)
+   * [GET /api/v1/projects/filters](#get-apiv1projectsfilters)
+   * [GET /api/v1/projects/tech-stack/:repo](#get-apiv1projectstech-stackrepo)
+   * [GET /api/v1/projects/:name](#get-apiv1projectsname)
+   * [GET /api/v1/projects/:name/insights](#get-apiv1projectsnameinsights)
+   * [GET /api/v1/projects/:name/contributors](#get-apiv1projectsnamecontributors)
+   * [POST /api/v1/projects/sync](#post-apiv1projectssync)
+   * [GET /api/v1/issues/beginner](#get-apiv1issuesbeginner)
+   * [GET /api/v1/issues/issuesAndPr](#get-apiv1issuesissuesandpr)
+3. [Contributor Endpoints](#3-contributor-endpoints)
+   * [GET /api/v1/contributor/contributors](#get-apiv1contributorcontributors)
+   * [GET /api/v1/contributor/issues/:username](#get-apiv1contributorissuesusername)
+   * [GET /api/v1/contributor/pull-requests/:username](#get-apiv1contributorpull-requestsusername)
+   * [GET /api/v1/contributor/stats/:username](#get-apiv1contributorstatsusername)
+4. [GitHub Webhook Endpoint](#4-github-webhook-endpoint)
+   * [POST /api/v1/github-webhook](#post-apiv1github-webhook)
+5. [System Configuration Endpoints](#5-system-configuration-endpoints)
+   * [GET /admin/settings](#get-adminsettings)
+   * [PATCH /admin/settings](#patch-adminsettings)
+   * [GET /admin/settings/public](#get-adminsettingspublic)
+6. [Admin Profile Endpoints](#6-admin-profile-endpoints)
+   * [GET /admin/profile](#get-adminprofile)
+   * [PATCH /admin/profile/username](#patch-adminprofileusername)
+   * [PATCH /admin/profile/password](#patch-adminprofilepassword)
+7. [GSoC CMS Endpoints](#7-gsoc-cms-endpoints)
+   * [GET /gsoc/current](#get-gsoccurrent)
+   * [GET /gsoc/current/ideas](#get-gsoccurrentideas)
+   * [GET /admin/gsoc/programs](#get-admingsocprograms)
+   * [POST /admin/gsoc/programs](#post-admingsocprograms)
+   * [PATCH /admin/gsoc/programs/:id](#patch-admingsocprogramsid)
+   * [DELETE /admin/gsoc/programs/:id](#delete-admingsocprogramsid)
+   * [GET /admin/gsoc/ideas](#get-admingsocideas)
+   * [POST /admin/gsoc/ideas](#post-admingsocideas)
+   * [PATCH /admin/gsoc/ideas/reorder](#patch-admingsocideasreorder)
+   * [PATCH /admin/gsoc/ideas/:id](#patch-admingsocideasid)
+   * [DELETE /admin/gsoc/ideas/:id](#delete-admingsocideasid)
+   * [GET /admin/gsoc/mentors](#get-admingsocmentors)
+   * [POST /admin/gsoc/mentors](#post-admingsocmentors)
+   * [PATCH /admin/gsoc/mentors/:id](#patch-admingsocmentorsid)
+   * [DELETE /admin/gsoc/mentors/:id](#delete-admingsocmentorsid)
+ 8. [Audit Trail Endpoints](#8-audit-trail-endpoints)
+    * [GET /admin/audit](#get-adminaudit)
+    * [GET /admin/audit/:id](#get-adminauditid)
+ 9. [Analytics & Intelligence Endpoints](#9-analytics--intelligence-endpoints)
+    * [GET /admin/contributors](#get-admincontributors)
+    * [GET /admin/repositories](#get-adminrepositories)
+ 10. [Health & Diagnostics](#10-health--diagnostics)
+    * [GET /health](#get-health)
+    * [GET /ready](#get-ready)
+ 11. [Importing into Postman](#11-importing-into-postman)
 
 ---
 
-## 1. Projects
+## 1. Authentication Endpoints
 
-### `GET /api/projects/projects`
+These routes manage session creation and deletion for admin accounts.
 
-Returns all repositories in the `c2siorg` GitHub organisation, enriched with open pull-request counts.
-
-**Cache:** 5 minutes (backend in-memory + `Cache-Control` header)
-
-**Request**
-
-```
-GET http://localhost:5050/api/projects/projects
-```
-
-No query parameters or request body required.
-
-**Success Response — `200 OK`**
-
-```json
-{
-  "repositories": [
-    {
-      "id": 123456789,
-      "name": "Webiu",
-      "full_name": "c2siorg/Webiu",
-      "description": "The official website for C2SI and SCoRe Lab",
-      "html_url": "https://github.com/c2siorg/Webiu",
-      "stargazers_count": 42,
-      "forks_count": 18,
-      "open_issues_count": 5,
-      "language": "TypeScript",
-      "topics": ["angular", "nestjs", "open-source"],
-      "visibility": "public",
-      "default_branch": "master",
-      "pull_requests": 3
-    }
-  ]
-}
-```
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `repositories` | `array` | List of repository objects |
-| `repositories[].id` | `number` | GitHub repository ID |
-| `repositories[].name` | `string` | Repository name |
-| `repositories[].full_name` | `string` | `org/repo` format |
-| `repositories[].description` | `string \| null` | Repository description |
-| `repositories[].html_url` | `string` | GitHub URL |
-| `repositories[].stargazers_count` | `number` | Star count |
-| `repositories[].forks_count` | `number` | Fork count |
-| `repositories[].open_issues_count` | `number` | Open issues count |
-| `repositories[].language` | `string \| null` | Primary language |
-| `repositories[].pull_requests` | `number` | Open pull-request count |
-
-**Error Responses**
-
-| Status | Description |
-|--------|-------------|
-| `500 Internal Server Error` | GitHub API call failed |
-
----
-
-### `GET /api/issues/issuesAndPr`
-
-Returns the count of open issues and open pull requests for a specific repository.
-
-**Cache:** 5 minutes per `org+repo` combination
-
-**Request**
-
-```
-GET http://localhost:5050/api/issues/issuesAndPr?org=c2siorg&repo=Webiu
-```
-
-**Query Parameters**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `org` | `string` | ✅ Yes | GitHub organisation name (e.g. `c2siorg`) |
-| `repo` | `string` | ✅ Yes | Repository name (e.g. `Webiu`) |
-
-**Success Response — `200 OK`**
-
-```json
-{
-  "issues": 5,
-  "pullRequests": 3
-}
-```
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `issues` | `number` | Number of open issues (excluding PRs) |
-| `pullRequests` | `number` | Number of open pull requests |
-
-**Error Responses**
-
-| Status | Body | Description |
-|--------|------|-------------|
-| `400 Bad Request` | `{ "message": "Organization and repository are required" }` | `org` or `repo` query param is missing |
-| `500 Internal Server Error` | `{ "message": "Failed to fetch issues and PRs" }` | GitHub API call failed |
-
----
-
-## 2. Contributors
-
-### `GET /api/contributor/contributors`
-
-Returns an aggregated leaderboard of all contributors across every repository in the `c2siorg` organisation, sorted by total contributions.
-
-**Cache:** 5 minutes
-
-**Request**
-
-```
-GET http://localhost:5050/api/contributor/contributors
-```
-
-**Success Response — `200 OK`**
-
-```json
-[
+### `POST /auth/login`
+* **Access**: Public
+* **Purpose**: Authenticates credentials and issues a signed JWT cookie.
+* **Headers**: `Content-Type: application/json`
+* **Request Body**:
+  ```json
   {
-    "login": "octocat",
-    "contributions": 247,
-    "repos": ["Webiu", "SCoRe-Lab-Website", "c2si-website"],
-    "avatar_url": "https://avatars.githubusercontent.com/u/583231?v=4"
+    "username": "admin",
+    "password": "your_secure_password"
   }
-]
-```
+  ```
+* **Success Response (200 OK)**:
+  * Sets cookie: `admin_session=<JWT_TOKEN>; HttpOnly; SameSite=Lax; Path=/`
+  ```json
+  {
+    "success": true
+  }
+  ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `[].login` | `string` | GitHub username |
-| `[].contributions` | `number` | Total commits across all org repos |
-| `[].repos` | `string[]` | Names of repos the contributor has contributed to |
-| `[].avatar_url` | `string` | GitHub avatar URL |
+### `POST /auth/logout`
+* **Access**: Public
+* **Purpose**: Logs out the admin by clearing the session cookie.
+* **Success Response (200 OK)**:
+  * Clears cookie: `admin_session`
+  ```json
+  {
+    "success": true
+  }
+  ```
 
-**Error Responses**
-
-| Status | Description |
-|--------|-------------|
-| `500 Internal Server Error` | Failed to fetch repositories or contributor data |
+### `GET /auth/me`
+* **Access**: Public (Cookie verification check)
+* **Purpose**: Checks if the caller has a valid, active session cookie.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "authenticated": true
+  }
+  ```
 
 ---
 
-### `GET /api/contributor/issues/:username`
+## 2. Project & Repository Endpoints
 
-Returns all issues created by a specific GitHub user within the `c2siorg` organisation.
+These endpoints serve data regarding GitHub repositories, backed by the PostgreSQL database.
 
-**Cache:** 5 minutes per username
+### `GET /api/v1/projects`
+* **Access**: Public
+* **Cache**: `Cache-Control: public, max-age=300`
+* **Purpose**: Lists repositories in the organization, paginated.
+* **Query Parameters**:
+  * `page` (optional): Page number (default: `1`)
+  * `limit` (optional): Items per page (default: `10`, max `100`)
+  * `language` (optional): Only repositories whose primary language matches, case-insensitive (e.g. `TypeScript`).
+  * `topic` (optional): Only repositories tagged with this GitHub topic, case-insensitive (e.g. `gsoc`).
+  * Filters are applied before pagination, so `total` is the number of matching repositories. Values are trimmed and capped at 50 characters, and an empty value is ignored.
+* **Example**: `GET /api/v1/projects?language=Python&topic=gsoc&page=1&limit=9`
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "total": 12,
+    "page": 1,
+    "limit": 10,
+    "repositories": [
+      {
+        "id": "a90dfb22-83fc-46cd-ae38-92701dfc6a32",
+        "githubRepoId": "12345678",
+        "name": "Webiu",
+        "description": "Showcasing open-source projects",
+        "homepage": "https://c2siorg.github.io/Webiu",
+        "topics": ["angular", "nestjs", "typescript"],
+        "stars": 24,
+        "forks": 12,
+        "isActive": true,
+        "pull_requests": 5
+      }
+    ]
+  }
+  ```
 
-**Request**
+### `GET /api/v1/projects/search`
+* **Access**: Public
+* **Query Parameters**:
+  * `q` (required): Search keyword (matches name or description).
+  * `page`/`limit` (optional): Pagination modifiers.
+  * `language` (optional): Only repositories whose primary language matches, case-insensitive (e.g. `TypeScript`).
+  * `topic` (optional): Only repositories tagged with this GitHub topic, case-insensitive (e.g. `gsoc`).
+  * Filters are applied before pagination, so `total` is the number of matching repositories. Values are trimmed and capped at 50 characters, and an empty value is ignored.
+* **Success Response (200 OK)**:
+  * Returns a paginated list of matching repository profiles.
 
-```
-GET http://localhost:5050/api/contributor/issues/octocat
-```
+### `GET /api/v1/projects/filters`
+* **Access**: Public
+* **Cache**: `Cache-Control: public, max-age=300`
+* **Purpose**: Languages and topics used across the organization's repositories, with how many repositories use each, most common first. Feeds the filter dropdowns on the Projects page.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "languages": [
+      { "name": "TypeScript", "count": 8 },
+      { "name": "Python", "count": 5 }
+    ],
+    "topics": [
+      { "name": "gsoc", "count": 6 },
+      { "name": "machine-learning", "count": 3 }
+    ]
+  }
+  ```
+* **Error Response (500)**: `{ "statusCode": 500, "message": "Failed to load project filters" }`
 
-**Path Parameters**
+### `GET /api/v1/projects/tech-stack/:repo`
+* **Access**: Public
+* **Path Parameters**:
+  * `repo`: Name of the repository.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "TypeScript": 85302,
+    "HTML": 4301,
+    "SCSS": 12391
+  }
+  ```
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `username` | `string` | ✅ Yes | GitHub username |
+### `GET /api/v1/projects/:name`
+* **Access**: Public
+* **Path Parameters**:
+  * `name`: Repository name.
+* **Success Response (200 OK)**:
+  * Detailed repository entity object including stars, forks, status, and dates.
 
-**Success Response — `200 OK`**
+### `GET /api/v1/projects/:name/insights`
+* **Access**: Public
+* **Purpose**: Returns repository complexity badges and recent commit activity arrays (last 52 weeks).
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "complexity": "Medium",
+    "activity": "High",
+    "weeklyCommits": [0, 2, 5, 12, 1, 0]
+  }
+  ```
 
-```json
-{
-  "issues": [
+### `GET /api/v1/projects/:name/contributors`
+* **Access**: Public
+* **Purpose**: Lists contributors linked to this specific repository.
+* **Success Response (200 OK)**:
+  ```json
+  [
     {
-      "id": 987654321,
-      "number": 42,
-      "title": "Fix navbar overflow on mobile",
-      "html_url": "https://github.com/c2siorg/Webiu/issues/42",
-      "state": "open",
-      "created_at": "2024-01-15T10:30:00Z",
-      "updated_at": "2024-01-16T08:00:00Z",
-      "repository_url": "https://api.github.com/repos/c2siorg/Webiu"
+      "id": "e43b2f2d-...",
+      "username": "contrib-user",
+      "displayName": "Contributor User",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/1",
+      "profileUrl": "https://github.com/contrib-user",
+      "contributionCount": 42
     }
   ]
-}
-```
+  ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `issues` | `array` | List of issue objects from GitHub Search API |
-| `issues[].id` | `number` | GitHub issue ID |
-| `issues[].number` | `number` | Issue number within the repository |
-| `issues[].title` | `string` | Issue title |
-| `issues[].html_url` | `string` | Direct link to the issue |
-| `issues[].state` | `"open" \| "closed"` | Issue state |
-| `issues[].created_at` | `string` | ISO 8601 timestamp |
+### `POST /api/v1/projects/sync`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Triggers a manual, immediate, full synchronization with the GitHub API.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "message": "Repositories synchronized successfully"
+  }
+  ```
+* **Incomplete Response**: If GitHub's contributor data could not be fetched for some repositories, their saved contributors are kept, they are marked `syncStatus: "failed"`, and the response names them:
+  ```json
+  {
+    "success": false,
+    "message": "Repositories synchronized, but contributors could not be refreshed for: Webiu"
+  }
+  ```
 
-**Error Responses**
+### `GET /api/v1/issues/beginner`
+* **Access**: Public
+* **Purpose**: Open, unassigned issues across the organization labelled `good first issue`, `good-first-issue`, `beginner` or `easy`, newest first. It's one GitHub search, cached for 5 minutes. Used by the "Start Contributing" section of the Opportunities page.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "total": 1,
+    "issues": [
+      {
+        "title": "Add alt text to images",
+        "url": "https://github.com/c2siorg/Webiu/issues/42",
+        "number": 42,
+        "repo": "Webiu",
+        "labels": [{ "name": "good first issue", "color": "7057ff" }],
+        "comments": 2,
+        "createdAt": "2026-12-01T10:00:00Z"
+      }
+    ]
+  }
+  ```
+* **Notes**: `total` is GitHub's total match count. `issues` holds at most the 100 newest.
+* **Error Response (500)**: `{ "statusCode": 500, "message": "Failed to fetch beginner issues" }`
 
-| Status | Description |
-|--------|-------------|
-| `500 Internal Server Error` | GitHub API call failed |
+### `GET /api/v1/issues/issuesAndPr`
+* **Access**: Public
+* **Query Parameters**:
+  * `org` (required): GitHub organization.
+  * `repo` (required): Repository name.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "issues": 5,
+    "pullRequests": 3
+  }
+  ```
 
 ---
 
-### `GET /api/contributor/pull-requests/:username`
+## 3. Contributor Endpoints
 
-Returns all pull requests created by a specific GitHub user within the `c2siorg` organisation. Includes merge status for closed PRs.
+These routes fetch aggregated and per-user contribution metrics.
 
-**Cache:** 5 minutes per username
-
-**Request**
-
-```
-GET http://localhost:5050/api/contributor/pull-requests/octocat
-```
-
-**Path Parameters**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `username` | `string` | ✅ Yes | GitHub username |
-
-**Success Response — `200 OK`**
-
-```json
-{
-  "pullRequests": [
+### `GET /api/v1/contributor/contributors`
+* **Access**: Public
+* **Rate Limit**: 5 requests per IP per minute
+* **Purpose**: Returns the aggregated organization contribution leaderboard.
+* **Success Response (200 OK)**:
+  ```json
+  [
     {
-      "id": 111222333,
-      "number": 17,
-      "title": "feat: add dark mode toggle",
-      "html_url": "https://github.com/c2siorg/Webiu/pull/17",
-      "state": "closed",
-      "merged_at": "2024-02-01T14:00:00Z",
-      "created_at": "2024-01-28T09:00:00Z",
-      "updated_at": "2024-02-01T14:00:00Z",
-      "repository_url": "https://api.github.com/repos/c2siorg/Webiu"
+      "username": "contrib-user",
+      "displayName": "Contributor User",
+      "avatarUrl": "https://avatars.githubusercontent.com/u/1",
+      "profileUrl": "https://github.com/contrib-user",
+      "totalContributions": 204,
+      "repositories": ["Webiu", "c2si-site"]
     }
   ]
-}
-```
+  ```
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `pullRequests` | `array` | List of pull request objects |
-| `pullRequests[].merged_at` | `string \| null` | Merge timestamp; `null` if not merged |
+### `GET /api/v1/contributor/issues/:username`
+* **Access**: Public
+* **Path Parameters**:
+  * `username`: GitHub username.
+* **Success Response (200 OK)**:
+  * Array of issues created by the user within the organization.
 
-**Error Responses**
+### `GET /api/v1/contributor/pull-requests/:username`
+* **Access**: Public
+* **Success Response (200 OK)**:
+  * Array of pull requests created by the user within the organization.
 
-| Status | Description |
-|--------|-------------|
-| `500 Internal Server Error` | GitHub API call failed |
+### `GET /api/v1/contributor/stats/:username`
+* **Access**: Public
+* **Purpose**: Combined wrapper returning both issues and pull requests lists for a user.
 
 ---
 
-### `GET /api/contributor/stats/:username`
+## 4. GitHub Webhook Endpoint
 
-Returns both issues and pull requests for a user in a single request. Equivalent to calling `/issues/:username` and `/pull-requests/:username` in parallel.
+### `POST /api/v1/github-webhook`
+* **Access**: Restricted (GitHub signature header validation)
+* **Headers**: 
+  * `x-hub-signature-256`: HMAC-SHA256 signature calculated over the request body using `GITHUB_WEBHOOK_SECRET`.
+  * `x-github-event`: Webhook event type (only `repository` events are processed).
+* **Payload Structure**: Standard GitHub repository webhook event JSON.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true
+  }
+  ```
 
-**Cache:** 5 minutes per username (each sub-query is independently cached)
+---
 
-**Request**
+## 5. System Configuration Endpoints
 
-```
-GET http://localhost:5050/api/contributor/stats/octocat
-```
+These endpoints manage global dynamic site variables in the database.
 
-**Path Parameters**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `username` | `string` | ✅ Yes | GitHub username |
-
-**Success Response — `200 OK`**
-
-```json
-{
-  "issues": [
-    {
-      "id": 987654321,
-      "number": 42,
-      "title": "Fix navbar overflow on mobile",
-      "html_url": "https://github.com/c2siorg/Webiu/issues/42",
-      "state": "open",
-      "created_at": "2024-01-15T10:30:00Z"
+### `GET /admin/settings`
+* **Access**: Admin Restricted
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "settings": {
+      "gsoc.current_year": 2026,
+      "gsoc.show_ideas_page": true,
+      "gsoc.registration_open": true,
+      "site.title": "WebiU",
+      "site.description": "C2SI portal",
+      "site.maintenance_mode": false
     }
-  ],
-  "pullRequests": [
-    {
-      "id": 111222333,
-      "number": 17,
-      "title": "feat: add dark mode toggle",
-      "html_url": "https://github.com/c2siorg/Webiu/pull/17",
-      "state": "closed",
-      "merged_at": "2024-02-01T14:00:00Z",
-      "created_at": "2024-01-28T09:00:00Z"
+  }
+  ```
+
+### `PATCH /admin/settings`
+* **Access**: Admin Restricted
+* **Request Body**: Partial settings object containing key-value configurations to update.
+  ```json
+  {
+    "site.maintenance_mode": true,
+    "gsoc.current_year": 2026
+  }
+  ```
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "message": "Settings updated successfully.",
+    "settings": { ... }
+  }
+  ```
+
+### `GET /admin/settings/public`
+* **Access**: Public
+* **Purpose**: Retrieves all settings. Used by the client browser layout page to dynamically apply title, year, and holding screen states.
+* **Success Response (200 OK)**: Similar settings map structure.
+
+---
+
+## 6. Admin Profile Endpoints
+
+These routes allow administrators to manage their profile data and rotate credentials.
+
+### `GET /admin/profile`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Retrieves administrator details.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "username": "admin",
+    "role": "administrator",
+    "createdAt": "2026-06-20T00:34:14.000Z",
+    "lastLoginAt": "2026-06-20T00:35:00.000Z"
+  }
+  ```
+
+### `PATCH /admin/profile/username`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Updates the username.
+* **Headers**: `Content-Type: application/json`
+* **Request Body**:
+  ```json
+  {
+    "username": "new_admin_username"
+  }
+  ```
+* **Success Response (200 OK)**:
+  * Clears cookie: `admin_session` (invalidates session, forcing logout)
+  ```json
+  {
+    "success": true,
+    "message": "Username updated successfully. Please log in again."
+  }
+  ```
+
+### `PATCH /admin/profile/password`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Updates the administrator password.
+* **Headers**: `Content-Type: application/json`
+* **Request Body**:
+  ```json
+  {
+    "currentPassword": "old_password",
+    "newPassword": "new_secure_password",
+    "confirmPassword": "new_secure_password"
+  }
+  ```
+* **Success Response (200 OK)**:
+  * Clears cookie: `admin_session` (invalidates session, forcing logout)
+  ```json
+  {
+    "success": true,
+    "message": "Password updated successfully. Please log in again."
+  }
+  ```
+
+---
+
+## 7. GSoC CMS Endpoints
+
+These endpoints power the Summer of Code administration portal and public landing page.
+
+### `GET /gsoc/current`
+* **Access**: Public
+* **Purpose**: Retrieves details of the currently published, active GSoC program year.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "program": {
+      "id": "b328a2a1-...",
+      "year": 2026,
+      "title": "GSoC 2026",
+      "description": "Welcome to GSoC 2026",
+      "slackUrl": "https://c2si.slack.com",
+      "proposalTemplateUrl": "https://docs.google.com/..."
     }
-  ]
-}
-```
+  }
+  ```
 
-**Error Responses**
-
-| Status | Description |
-|--------|-------------|
-| `500 Internal Server Error` | GitHub API call failed |
+### `GET /gsoc/current/ideas`
+* **Access**: Public
+* **Purpose**: Retrieves the list of published project ideas for the current active program.
 
 ---
 
-## 3. Authentication
+### `GET /admin/gsoc/programs`
+* **Access**: Admin Restricted
+* **Purpose**: Lists all program years (draft, published, or archived).
 
-> ⚠️ **Note:** Email/password authentication endpoints (`register`, `login`, `verify-email`) currently return `501 Not Implemented` because they require a MongoDB database connection, which is not configured by default. These endpoints are scaffolded and ready to be enabled once a database is connected.
+### `POST /admin/gsoc/programs`
+* **Access**: Admin Restricted
+* **Request Body**:
+  ```json
+  {
+    "year": 2026,
+    "title": "GSoC 2026",
+    "description": "Program description",
+    "status": "DRAFT",
+    "isActive": false
+  }
+  ```
+
+### `PATCH /admin/gsoc/programs/:id`
+* **Access**: Admin Restricted
+* **Request Body**: Partial program updates.
+
+### `DELETE /admin/gsoc/programs/:id`
+* **Access**: Admin Restricted
 
 ---
 
-### `POST /api/v1/auth/register`
+### `GET /admin/gsoc/ideas`
+* **Access**: Admin Restricted
+* **Query Parameters**:
+  * `programId` (optional): Filter ideas by program.
 
-Registers a new user account.
+### `POST /admin/gsoc/ideas`
+* **Access**: Admin Restricted
+* **Request Body**:
+  ```json
+  {
+    "programId": "b328a2a1-...",
+    "projectNumber": 1,
+    "title": "Build dynamic dashboards",
+    "explanation": "Markdown description of project",
+    "difficulty": "Medium",
+    "durationHours": 175,
+    "status": "DRAFT",
+    "mentorIds": ["uuid-of-mentor"]
+  }
+  ```
 
-**Request**
+### `PATCH /admin/gsoc/ideas/reorder`
+* **Access**: Admin Restricted
+* **Request Body**:
+  ```json
+  {
+    "orderedIds": ["id-3", "id-1", "id-2"]
+  }
+  ```
 
-```
-POST http://localhost:5050/api/v1/auth/register
-Content-Type: application/json
-```
+### `PATCH /admin/gsoc/ideas/:id`
+* **Access**: Admin Restricted
+* **Request Body**: Partial idea updates.
 
-**Request Body**
+### `DELETE /admin/gsoc/ideas/:id`
+* **Access**: Admin Restricted
 
-```json
-{
-  "name": "John Doe",
-  "email": "johndoe@example.com",
-  "password": "password123",
-  "confirmPassword": "password123",
-  "githubId": "johndoe"
-}
-```
+---
 
-| Field | Type | Required | Validation |
-|-------|------|----------|------------|
-| `name` | `string` | ✅ Yes | Non-empty string |
-| `email` | `string` | ✅ Yes | Valid email format |
-| `password` | `string` | ✅ Yes | Minimum 6 characters |
-| `confirmPassword` | `string` | ✅ Yes | Must match `password` |
-| `githubId` | `string` | ❌ No | Optional GitHub username |
+### `GET /admin/gsoc/mentors`
+* **Access**: Admin Restricted
 
-**Success Response — `201 Created`**
+### `POST /admin/gsoc/mentors`
+* **Access**: Admin Restricted
+  ```json
+  {
+    "name": "Jane Doe",
+    "githubHandle": "janedoe"
+  }
+  ```
 
-```json
-{
-  "status": "success",
-  "message": "User registered successfully",
-  "data": {
-    "user": {
-      "id": "userId123",
-      "name": "John Doe",
-      "email": "johndoe@example.com"
+### `PATCH /admin/gsoc/mentors/:id`
+* **Access**: Admin Restricted
+
+### `DELETE /admin/gsoc/mentors/:id`
+* **Access**: Admin Restricted
+
+---
+
+## 8. Audit Trail Endpoints
+
+These routes allow administrators to inspect dynamic configuration logs and profile credential histories.
+
+### `GET /admin/audit`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Retrieves a paginated list of administrative activity logs.
+* **Query Parameters**:
+  * `page` (optional): Page number (default: `1`)
+  * `limit` (optional): Items per page (default: `20`, max `100`)
+  * `action` (optional): Filter by action (e.g. `SETTING_UPDATED`)
+  * `entityType` (optional): Filter by entity type (e.g. `settings`)
+  * `startDate` (optional): Filter logs created after this ISO date
+  * `endDate` (optional): Filter logs created before this ISO date
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "logs": [
+      {
+        "id": "e49dfb22-83fc-46cd-ae38-92701dfc6a99",
+        "adminId": "a90dfb22-83fc-46cd-ae38-92701dfc6a32",
+        "action": "SETTING_UPDATED",
+        "entityType": "settings",
+        "entityId": "gsoc.current_year",
+        "oldValue": "2025",
+        "newValue": "2026",
+        "metadata": null,
+        "createdAt": "2026-06-22T00:30:00.000Z",
+        "admin": {
+          "id": "a90dfb22-83fc-46cd-ae38-92701dfc6a32",
+          "username": "admin"
+        }
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20,
+    "totalPages": 1
+  }
+  ```
+
+### `GET /admin/audit/:id`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Retrieves specific detail for an audit log entry.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "log": {
+      "id": "e49dfb22-83fc-46cd-ae38-92701dfc6a99",
+      "adminId": "a90dfb22-83fc-46cd-ae38-92701dfc6a32",
+      "action": "SETTING_UPDATED",
+      "entityType": "settings",
+      "entityId": "gsoc.current_year",
+      "oldValue": "2025",
+      "newValue": "2026",
+      "metadata": null,
+      "createdAt": "2026-06-22T00:30:00.000Z",
+      "admin": {
+        "id": "a90dfb22-83fc-46cd-ae38-92701dfc6a32",
+        "username": "admin"
+      }
+    }
+  }
+  ```
+
+---
+
+## 9. Analytics & Intelligence Endpoints
+
+These routes gather statistics and compute rankings and datasets to power the administrative intelligence dashboards.
+
+### `GET /admin/contributors`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Compiles all contributor statistics and participation patterns.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "metrics": {
+      "totalContributors": 245,
+      "activeRepositories": 30,
+      "averageContributorsPerRepo": 8.17,
+      "averageContributionsPerContributor": 14.52,
+      "topContributorContributionCount": 412,
+      "largestRepositoryCommunity": 42
     },
-    "token": "<JWT_TOKEN>"
+    "leaderboard": [],
+    "repositoryParticipation": [],
+    "contributionDistribution": [],
+    "communityInsights": {},
+    "explorer": [],
+    "recentContributors": []
   }
-}
-```
+  ```
 
-**Error Responses**
-
-| Status | Body | Description |
-|--------|------|-------------|
-| `400 Bad Request` | `{ "message": "Invalid email format" }` | Email validation failed |
-| `400 Bad Request` | `{ "message": "Passwords do not match" }` | `password` ≠ `confirmPassword` |
-| `400 Bad Request` | `{ "message": "User already exists" }` | Email already registered |
-| `501 Not Implemented` | `{ "message": "Registration requires MongoDB..." }` | Database not connected |
-| `500 Internal Server Error` | `{ "message": "..." }` | Unexpected server error |
-
----
-
-### `POST /api/v1/auth/login`
-
-Logs in an existing user and returns a JWT token.
-
-**Request**
-
-```
-POST http://localhost:5050/api/v1/auth/login
-Content-Type: application/json
-```
-
-**Request Body**
-
-```json
-{
-  "email": "johndoe@example.com",
-  "password": "password123"
-}
-```
-
-| Field | Type | Required | Validation |
-|-------|------|----------|------------|
-| `email` | `string` | ✅ Yes | Valid email format |
-| `password` | `string` | ✅ Yes | Non-empty string |
-
-**Success Response — `200 OK`**
-
-```json
-{
-  "status": "success",
-  "message": "Login successful",
-  "data": {
-    "user": {
-      "id": "userId123",
-      "name": "John Doe",
-      "email": "johndoe@example.com",
-      "githubId": "johndoe"
+### `GET /admin/repositories`
+* **Access**: Admin Restricted (`AdminGuard` checks cookie)
+* **Purpose**: Compiles consolidated repository statistics, rankings, distributions, and explorer details.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "metrics": {
+      "totalRepositories": 32,
+      "publicRepositories": 28,
+      "privateRepositories": 4,
+      "archivedRepositories": 2,
+      "totalContributors": 245,
+      "totalStars": 1482,
+      "totalForks": 312,
+      "averageContributorsPerRepo": 7.66,
+      "averageStarsPerRepo": 46.31,
+      "averageForksPerRepo": 9.75
     },
-    "token": "<JWT_TOKEN>"
+    "popularRepositories": [
+      {
+        "id": "7b50302b-8a88-466c-8f83-eb718ba726c2",
+        "name": "webiu",
+        "description": "GSoC Portal Dashboard UI",
+        "stars": 412,
+        "forks": 85,
+        "visibility": "public",
+        "isArchived": false,
+        "language": "TypeScript",
+        "topics": ["angular", "rxjs", "gsoc"],
+        "contributorCount": 42
+      }
+    ],
+    "repositoryParticipation": [],
+    "forkDistribution": [],
+    "topicDistribution": [],
+    "languageDistribution": [],
+    "visibilityDistribution": {
+      "public": 28,
+      "private": 4,
+      "archived": 2
+    },
+    "communityInsights": {
+      "mostStarredRepo": { "name": "webiu", "stars": 412 },
+      "mostForkedRepo": { "name": "webiu", "forks": 85 },
+      "largestCommunityRepo": { "name": "webiu", "contributorCount": 42 },
+      "leastActiveRepo": { "name": "scratchpad", "contributorCount": 0 },
+      "archivedRepoCount": 2
+    },
+    "explorer": []
   }
-}
-```
-
-**Error Responses**
-
-| Status | Body | Description |
-|--------|------|-------------|
-| `400 Bad Request` | `{ "message": "Invalid email format" }` | Email validation failed |
-| `401 Unauthorized` | `{ "message": "Invalid email or password" }` | Wrong credentials |
-| `501 Not Implemented` | `{ "message": "Login requires MongoDB..." }` | Database not connected |
-| `500 Internal Server Error` | `{ "message": "..." }` | Unexpected server error |
+  ```
 
 ---
 
-### `GET /api/v1/auth/verify-email`
+## 10. Health & Diagnostics
 
-Verifies a user's email address using the token sent in the verification email.
+### `GET /health`
+* **Access**: Public
+* **Purpose**: Polled by hosting environments (like Render) to verify container availability.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "status": "ok",
+    "timestamp": "2026-06-19T17:15:32Z",
+    "environment": "production"
+  }
+  ```
 
-**Request**
-
-```
-GET http://localhost:5050/api/v1/auth/verify-email?token=<VERIFICATION_TOKEN>
-```
-
-**Query Parameters**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `token` | `string` | ✅ Yes | Email verification token (sent via email on registration) |
-
-**Success Response — `200 OK`**
-
-```json
-{
-  "status": "success",
-  "message": "Email verified successfully"
-}
-```
-
-**Error Responses**
-
-| Status | Description |
-|--------|-------------|
-| `400 Bad Request` | Token is invalid or expired |
-| `501 Not Implemented` | Database not connected |
+### `GET /ready`
+* **Access**: Public
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "ready": true,
+    "timestamp": "2026-06-19T17:15:32Z"
+  }
+  ```
 
 ---
 
-## 4. OAuth
+## 11. Importing into Postman
 
-OAuth endpoints redirect the browser — they are not JSON APIs. Use them by navigating to the URL directly (e.g. clicking a "Sign in with Google" button). After authorization, the backend redirects back to the frontend with user data encoded in the URL query string.
-
----
-
-### `GET /auth/google`
-
-Initiates the Google OAuth 2.0 authorization flow. Redirects the browser to Google's consent screen.
-
-**Request**
-
+A pre-configured Postman Collection file with all these endpoints mapped out is located at:
 ```
-GET http://localhost:5050/auth/google
+docs/webiu.postman_collection.json
 ```
 
-**Behaviour:** Browser is redirected to `https://accounts.google.com/o/oauth2/v2/auth?...`
-
-**Required environment variables:** `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI`
-
----
-
-### `GET /auth/google/callback`
-
-Google OAuth callback. Handled automatically by Google after the user grants permission. Exchanges the authorization code for tokens, verifies the ID token, and redirects to the frontend.
-
-**Request** *(called by Google, not directly by the client)*
-
-```
-GET http://localhost:5050/auth/google/callback?code=<AUTH_CODE>
-```
-
-**On success:** Redirects to `http://localhost:4200?user=<URL_ENCODED_USER_JSON>`
-
-The `user` query parameter contains a URL-encoded JSON object:
-
-```json
-{
-  "id": "google-user-id",
-  "email": "user@gmail.com",
-  "name": "John Doe",
-  "picture": "https://lh3.googleusercontent.com/..."
-}
-```
-
-**Error Responses**
-
-| Status | Description |
-|--------|-------------|
-| `400 Bad Request` | Authorization code missing |
-| `500 Internal Server Error` | Token exchange or verification failed |
-
----
-
-### `GET /auth/github`
-
-Initiates the GitHub OAuth authorization flow. Redirects the browser to GitHub's authorization page.
-
-**Request**
-
-```
-GET http://localhost:5050/auth/github
-```
-
-**Behaviour:** Browser is redirected to `https://github.com/login/oauth/authorize?...`
-
-**Required environment variables:** `GITHUB_CLIENT_ID`, `GITHUB_REDIRECT_URI`
-
----
-
-### `GET /auth/github/callback`
-
-GitHub OAuth callback. Handled automatically by GitHub after the user grants permission. Exchanges the authorization code for an access token, fetches user info, and redirects to the frontend.
-
-**Request** *(called by GitHub, not directly by the client)*
-
-```
-GET http://localhost:5050/auth/github/callback?code=<AUTH_CODE>
-```
-
-**On success:** Redirects to `http://localhost:4200?user=<URL_ENCODED_USER_JSON>`
-
-The `user` query parameter contains a URL-encoded JSON object:
-
-```json
-{
-  "login": "octocat",
-  "id": 583231,
-  "name": "The Octocat",
-  "email": "octocat@github.com",
-  "avatar_url": "https://avatars.githubusercontent.com/u/583231?v=4",
-  "html_url": "https://github.com/octocat"
-}
-```
-
-**Error Responses**
-
-| Status | Description |
-|--------|-------------|
-| `400 Bad Request` | Authorization code missing |
-| `500 Internal Server Error` | Token exchange or user info fetch failed |
-
----
-
-## 5. User
-
-### `GET /api/user/followersAndFollowing/:username`
-
-> ⚠️ **Note:** This endpoint is currently a placeholder and returns a stub response. Full implementation is pending.
-
-**Request**
-
-```
-GET http://localhost:5050/api/user/followersAndFollowing/octocat
-```
-
-**Path Parameters**
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `username` | `string` | ✅ Yes | GitHub username |
-
-**Response — `200 OK` (stub)**
-
-```json
-{ "0": 0 }
-```
-
----
-
-## 6. Error Reference
-
-All error responses follow NestJS's default exception format:
-
-```json
-{
-  "statusCode": 400,
-  "message": "Human-readable error description",
-  "error": "Bad Request"
-}
-```
-
-| HTTP Status | Meaning |
-|-------------|---------|
-| `400 Bad Request` | Invalid input — missing or malformed parameters |
-| `401 Unauthorized` | Authentication failed |
-| `404 Not Found` | Resource does not exist |
-| `500 Internal Server Error` | Unexpected server-side error (often a GitHub API failure) |
-| `501 Not Implemented` | Feature requires a database that is not yet connected |
-
----
-
-## Importing into Postman
-
-A Postman collection with all endpoints pre-configured is available at:
-
-```
-webiu-server/docs/webiu.postman_collection.json
-```
-
-**Steps to import:**
-
-1. Open **Postman**.
-2. Click **Import** (top-left).
-3. Select **File** → choose `webiu-server/docs/webiu.postman_collection.json` from the repo root.
-4. Click **Import**.
-
-The collection includes a `baseUrl` variable set to `http://localhost:5050`. To point it at a different environment:
-
-1. Click the collection name → **Variables** tab.
-2. Update the `baseUrl` **Current Value** to your target URL.
+### Steps to Import:
+1. Open your **Postman** desktop application or sign in on the web.
+2. Click the **Import** button in the top-left navigation panel.
+3. Choose **File** and upload `docs/webiu.postman_collection.json` from the repository root.
+4. Click **Import** to confirm.
+5. In Postman, go to the collection and select the **Variables** tab to configure your `baseUrl` (default value is `http://localhost:5050` for local runs).

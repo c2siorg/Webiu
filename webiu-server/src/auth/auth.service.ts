@@ -1,32 +1,39 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { EmailService } from '../email/email.service';
-import { RegisterDto } from './dto/register.dto';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Admin } from '../database/entities/admin.entity';
+import { CredentialService } from './credential.service';
 import { LoginDto } from './dto/login.dto';
 
 @Injectable()
 export class AuthService {
   constructor(
-    private _jwtService: JwtService,
-    private _emailService: EmailService,
+    private readonly jwtService: JwtService,
+    private readonly credentialService: CredentialService,
+    @InjectRepository(Admin)
+    private readonly adminRepository: Repository<Admin>,
   ) {}
 
-  // TODO: Re-enable when MongoDB is connected
-  async register(_registerDto: RegisterDto) {
-    throw new NotImplementedException(
-      'Registration requires MongoDB. Connect a database to enable this feature.',
+  async login(loginDto: LoginDto): Promise<string> {
+    const isValid = await this.credentialService.validateCredentials(
+      loginDto.username,
+      loginDto.password,
     );
-  }
 
-  async login(_loginDto: LoginDto) {
-    throw new NotImplementedException(
-      'Login requires MongoDB. Connect a database to enable this feature.',
-    );
-  }
+    if (!isValid) {
+      throw new UnauthorizedException('Invalid administrator credentials');
+    }
 
-  async verifyEmail(_token: string) {
-    throw new NotImplementedException(
-      'Email verification requires MongoDB. Connect a database to enable this feature.',
-    );
+    const admin = await this.adminRepository.findOne({
+      where: { username: loginDto.username },
+    });
+
+    const payload = {
+      username: loginDto.username,
+      role: 'admin',
+      tokenVersion: admin ? admin.tokenVersion : 1,
+    };
+    return this.jwtService.sign(payload);
   }
 }

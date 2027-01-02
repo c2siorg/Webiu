@@ -1,17 +1,16 @@
-import { Component, OnInit, inject } from '@angular/core';
-import { Title, Meta } from '@angular/platform-browser';
+import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import { Meta } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { debounceTime } from 'rxjs/operators';
-import { NavbarComponent } from '../../components/navbar/navbar.component';
 import { Contributor } from '../../common/data/contributor';
 
 import { ProfileCardComponent } from '../../components/profile-card/profile-card.component';
-import { HttpClientModule, HttpClient } from '@angular/common/http';
-import { CommmonUtilService } from '../../common/service/commmon-util.service';
+import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { LoadingSpinnerComponent } from '../../shared/loading-spinner/loading-spinner.component';
-import { BackToTopComponent } from '../../components/back-to-top/back-to-top.component';
+import { RevealOnScrollDirective } from '../../shared/reveal-on-scroll.directive';
 
 interface ContributionRange {
   label: string;
@@ -23,12 +22,10 @@ interface ContributionRange {
   selector: 'app-contributors',
   standalone: true,
   imports: [
-    NavbarComponent,
-    HttpClientModule,
     ReactiveFormsModule,
     ProfileCardComponent,
     LoadingSpinnerComponent,
-    BackToTopComponent,
+    RevealOnScrollDirective,
   ],
   templateUrl: './contributors.component.html',
   styleUrls: ['./contributors.component.scss'],
@@ -59,13 +56,11 @@ export class ContributorsComponent implements OnInit {
   totalPages = 1;
 
   private http = inject(HttpClient);
-  private commonUtil = inject(CommmonUtilService);
   private router = inject(Router);
-  private titleService = inject(Title);
   private metaService = inject(Meta);
+  private destroyRef = inject(DestroyRef);
 
   ngOnInit() {
-    this.titleService.setTitle('Contributors | Webiu 2.0');
     this.metaService.updateTag({
       name: 'description',
       content: 'Meet the contributors powering C2SI and SCoRe Lab projects.',
@@ -80,23 +75,27 @@ export class ContributorsComponent implements OnInit {
     });
 
     this.getProfiles();
-    this.searchText.valueChanges.pipe(
-      debounceTime(300)
-    ).subscribe(() => {
-      this.currentPage = 1;
-      this.filterProfiles();
-    });
+    this.searchText.valueChanges
+      .pipe(
+        debounceTime(300),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => {
+        this.currentPage = 1;
+        this.filterProfiles();
+      });
   }
 
   getProfiles() {
     this.http
-      .get<
-        Contributor[]
-      >(`${environment.serverUrl}/api/contributor/contributors`)
+      .get<Contributor[]>(
+        `${environment.serverUrl}/api/v1/contributor/contributors`,
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
           this.contributors = res || [];
-          this.fetchFollowerData();
+          this.handleProfileResponse(this.contributors);
         },
         error: () => {
           this.handleProfileResponse([]);
@@ -104,40 +103,61 @@ export class ContributorsComponent implements OnInit {
       });
   }
 
-  fetchFollowerData() {
-    if (!this.contributors || this.contributors.length === 0) {
-      this.isLoading = false;
+  fetchFollowerDataForVisible() {
+    if (!this.displayProfiles || this.displayProfiles.length === 0) {
       return;
     }
 
-    const usernames = this.contributors.map((c) => c.login);
+    const missingUsernames = this.displayProfiles
+      .filter((c) => c.followers === undefined)
+      .map((c) => c.login);
+
+    if (missingUsernames.length === 0) {
+      return;
+    }
 
     this.http
-      .post<
-        Record<string, { followers: number; following: number }>
-      >(`${environment.serverUrl}/api/user/batch-social`, { usernames })
+      .post<Record<string, { followers: number; following: number }>>(
+        `${environment.serverUrl}/api/v1/user/batch-social`,
+        { usernames: missingUsernames },
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (data) => {
           this.contributors.forEach((contributor) => {
-            const social = data[contributor.login];
-            contributor.followers = social?.followers ?? 0;
-            contributor.following = social?.following ?? 0;
+            if (data[contributor.login]) {
+              const social = data[contributor.login];
+              contributor.followers = social?.followers ?? 0;
+              contributor.following = social?.following ?? 0;
+            }
           });
-          this.profiles = [...this.contributors];
-          this.handleProfileResponse(this.profiles);
-          this.isLoading = false;
+          this.displayProfiles.forEach((contributor) => {
+            if (data[contributor.login]) {
+              const social = data[contributor.login];
+              contributor.followers = social?.followers ?? 0;
+              contributor.following = social?.following ?? 0;
+            }
+          });
         },
         error: () => {
-          this.profiles = [...this.contributors];
-          this.handleProfileResponse(this.profiles);
-          this.isLoading = false;
+          this.contributors.forEach((contributor) => {
+            if (missingUsernames.includes(contributor.login)) {
+              contributor.followers = 0;
+              contributor.following = 0;
+            }
+          });
+          this.displayProfiles.forEach((contributor) => {
+            if (missingUsernames.includes(contributor.login)) {
+              contributor.followers = 0;
+              contributor.following = 0;
+            }
+          });
         },
       });
   }
 
   handleProfileResponse(profiles: Contributor[]) {
     this.profiles = profiles;
-    this.commonUtil.commonProfiles = this.profiles;
     this.allRepos = this.getUniqueRepos();
     this.totalPages = Math.ceil(
       (this.profiles.length || 0) / this.profilesPerPage,
@@ -217,6 +237,8 @@ export class ContributorsComponent implements OnInit {
       startIndex,
       startIndex + this.profilesPerPage,
     );
+
+    this.fetchFollowerDataForVisible();
   }
 
   nextPage() {
@@ -282,9 +304,5 @@ export class ContributorsComponent implements OnInit {
     this.router.navigate(['/search'], {
       queryParams: { username: username },
     });
-  }
-
-  trackByFn(_: number, profile: Contributor): string {
-    return profile.login;
   }
 }

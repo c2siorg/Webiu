@@ -1,141 +1,383 @@
+/* ─────────────────────────────────────────────────────────────
+   WebiU 2.0 — Footer Component
+   Garden & Glowing Card Theme (Full Viewport Width)
+   ───────────────────────────────────────────────────────────── */
+
 .app-footer {
-  width: 100%;
-  background: var(--navbar-bg, #11111e);
-  border-top: 1px solid var(--border-color, #282a3b);
-  padding: 60px 20px 40px; // Increased padding
-  margin-top: auto;
-  font-family: "Poppins", sans-serif;
-
-  :host-context([data-theme="dark"]) & {
-    background: #11111e;
-    border-top: 1px solid #282a3b;
-  }
-
-  @media (max-width: 600px) {
-    padding-bottom: 80px; 
-  }
-}
-
-.footer-container {
-  max-width: 1200px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr;
-  gap: 30px;
-
-  @media (max-width: 900px) {
-    grid-template-columns: 1fr 1fr;
-    gap: 40px;
-  }
-
-  @media (max-width: 600px) {
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-    row-gap: 40px;
-  }
-}
-
-.footer-column {
+  position: relative;
+  background: var(--bg);
+  padding: 60px 0 0;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
 
-  &.org-info {
-    @media (max-width: 600px) {
-      grid-column: 1 / span 2; // Make logo section take full width
-      align-items: center;
-      text-align: center;
-      margin-bottom: 10px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-      padding-bottom: 25px;
-    }
+/* ── Top Meta & Garden Row ── */
+.footer-meta-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 5vw, 2.5rem) 12px;
+  position: relative;
+}
+
+.meta-item {
+  font-family: 'Geist', system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  opacity: 0.8;
+  padding-bottom: 4px;
+}
+
+/* ── Status Pulse Dot ── */
+.footer-badge-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-lime);
+  position: relative;
+  margin-right: 6px;
+  vertical-align: middle;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    border-radius: 50%;
+    background: var(--accent-lime);
+    animation: ping-dot 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+}
+
+@keyframes ping-dot {
+  75%, 100% {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+}
+
+/* ── The Garden (Swaying SVG Flower Clusters) ── */
+.footer-garden {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(8px, 1.8vw, 18px);
+  z-index: 10;
+  pointer-events: auto;
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.flower-svg {
+  height: clamp(48px, 5.2vw, 66px);
+  width: auto;
+  color: var(--accent-purple);
+  transform-origin: 50% 100%;
+  transition: color var(--transition), filter var(--transition), transform var(--transition);
+  animation: sway 4.5s ease-in-out infinite alternate;
+
+  /* Custom scaling and animations to mimic original reference heights */
+  &.double {
+    height: clamp(48px, 5.2vw, 64px);
+    animation-delay: -0.4s;
+    animation-duration: 4.2s;
+  }
+  
+  &.daisy-pair {
+    height: clamp(46px, 5.0vw, 62px);
+    animation-delay: -1.2s;
+    animation-duration: 4.8s;
   }
 
-  &:not(.org-info) {
-    @media (max-width: 600px) {
-      /* Left-aligning links in a 2-column grid looks much cleaner than centering */
-      align-items: flex-start;
-      text-align: left;
-      padding-left: 10px; 
-    }
+  &.tall-daisy-bud {
+    height: clamp(56px, 6.0vw, 74px);
+    animation-delay: -2.0s;
+    animation-duration: 3.8s;
   }
 
+  &.triple {
+    height: clamp(44px, 4.8vw, 60px);
+    animation-delay: -0.7s;
+    animation-duration: 5.2s;
+  }
+
+  &.single-tulip-bud {
+    height: clamp(50px, 5.4vw, 66px);
+    animation-delay: -2.5s;
+    animation-duration: 4.5s;
+  }
+
+  &.daisy-tulip-pair {
+    height: clamp(48px, 5.2vw, 64px);
+    animation-delay: -1.5s;
+    animation-duration: 5.0s;
+  }
+
+  &.daisy-buds-pair {
+    height: clamp(46px, 5.0vw, 62px);
+    animation-delay: -0.9s;
+    animation-duration: 4.0s;
+  }
+
+  /* Center dot of daisy */
+  .flower-center {
+    fill: var(--bg);
+    transition: fill var(--transition);
+  }
+
+  /* Hover interactivity */
+  &:hover {
+    cursor: pointer;
+    color: var(--accent-lime) !important;
+    filter: drop-shadow(0 0 8px var(--accent-lime));
+    transform: scale(1.15);
+    animation: sway-hover 0.5s ease-in-out infinite alternate;
+
+    .flower-center {
+      fill: var(--accent-coral) !important;
+    }
+  }
+}
+
+/* ── The Main Footer Card (Full Width) ── */
+.footer-card {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  border-radius: 24px 24px 0 0;
+  padding: 80px clamp(1rem, 5vw, 2.5rem) 40px;
+  box-sizing: border-box;
+  z-index: 2;
+
+  /* Standard Dark Mode Card Styles using Predefined Variables */
+  border-top: 2px solid var(--accent-purple);
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
+  background: linear-gradient(180deg, var(--accent-purple-dim) 0%, var(--surface) 50%, var(--bg) 100%);
+  box-shadow: 0 -12px 40px -15px var(--accent-purple-dim);
+}
+
+/* Light Theme Overrides */
+:host-context([data-theme="light"]) {
+  .footer-card {
+    border-top: 2px solid var(--accent-purple);
+    background: linear-gradient(180deg, var(--accent-purple-dim) 0%, var(--surface-raised) 50%, var(--surface) 100%);
+    box-shadow: 0 -10px 30px -18px var(--accent-purple-dim);
+  }
+
+  .footer-bg-text {
+    color: var(--text-primary);
+    opacity: 0.02;
+  }
+
+  .flower-svg {
+    .flower-center {
+      fill: #FFFFFF;
+    }
+  }
+}
+
+/* ── Huge Blended Background Branding ── */
+.footer-bg-text {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: 'Clash Display', 'Geist', system-ui, sans-serif;
+  font-size: clamp(2.5rem, 7.8vw, 7.2rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  opacity: 0.02;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 1;
+  text-align: center;
+  user-select: none;
+}
+
+/* ── Centered Columns Grid ── */
+.footer-columns-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+  margin-bottom: 56px;
+  position: relative;
+  z-index: 3;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.footer-col {
   h3 {
-    color: var(--font-color-dark, #ffffff);
-    font-size: 18px;
-    font-weight: 600;
-    margin-bottom: 16px;
-    margin-top: 0;
-
-    :host-context([data-theme="dark"]) & {
-      color: #e0e0e0;
-    }
-
-    @media (max-width: 600px) {
-      font-size: 16px;
-      margin-bottom: 12px;
-    }
-  }
-
-  .footer-logo {
-    width: 100px;
-    margin-bottom: 12px;
-
-    :host-context([data-theme="dark"]) & {
-      filter: invert(1);
-    }
-  }
-
-  .tagline,
-  .copyright {
-    color: var(--navbar-p, #586069);
-    font-size: 14px;
-    line-height: 1.5;
-    margin: 5px 0;
-
-    :host-context([data-theme="dark"]) & {
-      color: #e8e6e3;
-    }
-  }
-
-  .copyright {
-    margin-top: 15px;
-    font-size: 13px;
-    opacity: 0.8;
+    font-family: 'Geist', system-ui, sans-serif;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 20px;
   }
 
   ul {
     list-style: none;
-    padding: 0;
-    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 
-    li {
-      margin-bottom: 10px;
+    li a {
+      font-family: 'Geist', system-ui, sans-serif;
+      font-size: var(--font-size-sm);
+      color: var(--text-secondary);
+      text-decoration: none;
+      transition: all var(--transition-fast);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
 
-      a {
-        color: var(--navbar-p, #586069);
-        text-decoration: none;
-        font-size: 15px;
-        transition: color 0.2s ease, transform 0.2s ease;
-        display: inline-block;
+      i {
+        font-size: 14px;
+        color: var(--text-muted);
+        transition: color var(--transition-fast), transform var(--transition-fast);
+      }
 
-        :host-context([data-theme="dark"]) & {
-          color: #e8e6e3;
-        }
+      &:hover {
+        color: var(--accent-purple);
+        transform: translateX(4px);
+        opacity: 1;
 
-        &:hover,
-        &.active {
-          color: var(--primary-color, #2f80ed);
-          transform: translateX(2px);
-
-          :host-context([data-theme="dark"]) & {
-            color: #4a90e2;
-          }
-        }
-
-        @media (max-width: 600px) {
-          font-size: 14px;
+        i {
+          color: var(--accent-lime);
+          transform: scale(1.1);
         }
       }
+
+      &.active {
+        color: var(--accent-purple);
+        font-weight: 500;
+      }
     }
+  }
+}
+
+/* ── Bottom Row Details inside Card ── */
+.footer-bottom-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--border);
+  padding-top: 24px;
+  position: relative;
+  z-index: 3;
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.bottom-item {
+  font-size: 12px;
+  color: var(--text-muted);
+
+  a {
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: color var(--transition-fast);
+    font-weight: 500;
+
+    &:hover {
+      color: var(--accent-purple);
+      opacity: 1;
+    }
+  }
+
+  span {
+    color: var(--accent-coral);
+    animation: heartbeat 1.6s infinite ease-in-out;
+    display: inline-block;
+  }
+}
+
+.back-to-top-btn {
+  font-family: 'Geist', system-ui, sans-serif;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all var(--transition-fast);
+
+  i {
+    transition: transform var(--transition-fast);
+  }
+
+  &:hover {
+    color: var(--accent-coral);
+    opacity: 1;
+
+    i {
+      transform: translateY(-3px);
+    }
+  }
+}
+
+/* ── Keyframes ── */
+@keyframes sway {
+  0% { transform: rotate(-5.5deg) scaleY(0.96); }
+  100% { transform: rotate(5.5deg) scaleY(1.02); }
+}
+
+@keyframes sway-hover {
+  0% { transform: rotate(-12deg) scale(1.15); }
+  100% { transform: rotate(12deg) scale(1.15); }
+}
+
+@keyframes heartbeat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
+
+/* ── Responsive Styling ── */
+@media (max-width: 960px) {
+  .footer-meta-top {
+    justify-content: center;
+  }
+
+  .meta-item {
+    display: none; /* Hide side texts to focus layout on flowers */
+  }
+
+  .footer-columns-grid {
+    gap: 28px;
+    padding: 0 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .footer-card {
+    padding: 60px 20px 24px;
+  }
+
+  .footer-columns-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .footer-bottom-row {
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
   }
 }

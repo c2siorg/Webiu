@@ -1,0 +1,47 @@
+services:
+  webiu-server:
+    image: node:20-alpine
+    container_name: webiu-server-dev
+    working_dir: /usr/src/app
+    ports:
+      - 5050:5050
+    env_file:
+      - ./webiu-server/.env
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/webiu
+    volumes:
+      - ./webiu-server:/usr/src/app
+      - server_node_modules:/usr/src/app/node_modules
+    command: [ "sh", "-c", "npm install --legacy-peer-deps && npm run start:dev" ]
+
+  webiu-ui:
+    image: node:20-alpine
+    container_name: webiu-ui-dev
+    working_dir: /usr/src/app
+    volumes:
+      - ./webiu-ui:/usr/src/app
+      - ui_node_modules:/usr/src/app/node_modules
+    ports:
+      - 4200:4200
+    command: [ "sh", "-c", "npm install --legacy-peer-deps && npx ng serve --host 0.0.0.0" ]
+    depends_on:
+      - webiu-server
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: webiu-postgres-dev
+    ports:
+      - 5433:5432
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: webiu
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  server_node_modules:
+  ui_node_modules:
+  postgres_data:

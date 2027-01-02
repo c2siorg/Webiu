@@ -1,0 +1,278 @@
+<div class="admin-panel-container">
+  <!-- Main Content Area -->
+  <main class="admin-main-wrapper">
+    <div class="content-header-title">
+      <h1>Administrative Audit Trail</h1>
+      <p>Monitor system mutations, security events, configurations, and administrative profile updates.</p>
+    </div>
+
+    <!-- Filters Deck -->
+    <section class="filters-section">
+      <div class="filters-card">
+        <div class="filters-grid">
+          <div class="form-group">
+            <label for="actionFilter">Action Type</label>
+            <select id="actionFilter" [(ngModel)]="selectedAction" class="form-control">
+              <option value="">All Actions</option>
+              @for (action of actionOptions; track action) {
+                <option [value]="action">{{ action }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="entityFilter">Entity Type</label>
+            <select id="entityFilter" [(ngModel)]="selectedEntityType" class="form-control">
+              <option value="">All Entities</option>
+              @for (entity of entityTypeOptions; track entity) {
+                <option [value]="entity">{{ entity }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="startDate">Start Date</label>
+            <input type="date" id="startDate" [(ngModel)]="startDate" class="form-control" />
+          </div>
+
+          <div class="form-group">
+            <label for="endDate">End Date</label>
+            <input type="date" id="endDate" [(ngModel)]="endDate" class="form-control" />
+          </div>
+        </div>
+
+        <div class="filters-actions">
+          <button (click)="clearFilters()" class="btn-secondary">
+            <i class="fa-solid fa-filter-circle-xmark"></i> Clear Filters
+          </button>
+          <button (click)="applyFilters()" class="btn-primary">
+            <i class="fa-solid fa-magnifying-glass"></i> Filter Logs
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Audit Logs Table -->
+    <section class="table-section">
+      <div class="table-card">
+        @if (isLoading) {
+          <div class="loading-overlay">
+            <i class="fa-solid fa-circle-notch fa-spin spinner"></i>
+            <p>Loading activity logs...</p>
+          </div>
+        } @else {
+          <div class="table-responsive">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Admin</th>
+                  <th>Action</th>
+                  <th>Entity Type</th>
+                  <th>Entity ID</th>
+                  <th class="text-right">Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                @if (logs.length === 0) {
+                  <tr>
+                    <td colspan="6" class="no-records">
+                      <i class="fa-solid fa-box-open"></i>
+                      <p>No audit trail records match your current filters.</p>
+                    </td>
+                  </tr>
+                } @else {
+                  @for (log of logs; track log.id) {
+                    <tr>
+                      <td class="timestamp-col">
+                        {{ log.createdAt | date:'medium' }}
+                      </td>
+                      <td class="admin-col">
+                        <span class="user-chip">
+                          <i class="fa-solid fa-user-shield"></i>
+                          {{ log.admin?.username || 'System / Seed' }}
+                        </span>
+                      </td>
+                      <td>
+                        <span class="action-badge" [attr.data-action]="log.action">
+                          {{ log.action }}
+                        </span>
+                      </td>
+                      <td>
+                        <span class="entity-badge">
+                          {{ log.entityType }}
+                        </span>
+                      </td>
+                      <td class="entity-id-col" [title]="log.entityId">
+                        <code>{{ log.entityId || 'N/A' }}</code>
+                      </td>
+                      <td class="text-right">
+                        <button (click)="viewDetails(log.id)" class="btn-icon" title="View Detail Log">
+                          <i class="fa-solid fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination Controls -->
+          @if (totalPages > 1) {
+            <div class="pagination-controls">
+              <span class="pagination-info">
+                Showing Page <strong>{{ page }}</strong> of <strong>{{ totalPages }}</strong> ({{ total }} total logs)
+              </span>
+              <div class="pagination-buttons">
+                <button (click)="setPage(page - 1)" [disabled]="page === 1" class="btn-page">
+                  <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                @for (p of [].constructor(totalPages); track $index) {
+                  <button (click)="setPage($index + 1)" [class.active]="$index + 1 === page" class="btn-page">
+                    {{ $index + 1 }}
+                  </button>
+                }
+                <button (click)="setPage(page + 1)" [disabled]="page === totalPages" class="btn-page">
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+              </div>
+            </div>
+          }
+        }
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Details Modal -->
+@if (showModal && selectedLog) {
+  <div class="modal-overlay" (click)="onBackdropClick($event)" (keydown.escape)="closeModal()" tabindex="-1" role="dialog" aria-modal="true" aria-label="Log Entry Details">
+    <div class="modal-card large-modal audit-detail-modal" role="document" (click)="$event.stopPropagation()" (keydown.escape)="closeModal()">
+
+      <!-- Header -->
+      <div class="modal-header">
+        <div class="audit-modal-title">
+          <span class="audit-modal-icon"><i class="fa-solid fa-scroll"></i></span>
+          <div>
+            <h2>Log Entry Details</h2>
+            <p class="audit-modal-subtitle">Immutable audit record — read only</p>
+          </div>
+        </div>
+        <button (click)="closeModal()" class="btn-close-modal" aria-label="Close">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Body -->
+      <div class="modal-body audit-modal-body">
+
+        <!-- Meta chips row -->
+        <div class="audit-meta-chips">
+          <span class="audit-chip chip-action chip-{{ getActionColor(selectedLog.action) }}">
+            <i class="fa-solid fa-bolt-lightning"></i>
+            {{ selectedLog.action }}
+          </span>
+          <span class="audit-chip chip-entity">
+            <i class="fa-solid fa-cube"></i>
+            {{ selectedLog.entityType }}
+          </span>
+          <span class="audit-chip chip-user">
+            <i class="fa-solid fa-user-shield"></i>
+            {{ selectedLog.admin?.username || 'System' }}
+          </span>
+          <span class="audit-chip chip-time">
+            <i class="fa-solid fa-clock"></i>
+            {{ selectedLog.createdAt | date:'medium' }}
+          </span>
+        </div>
+
+        <!-- Entity ID row -->
+        @if (selectedLog.entityId) {
+          <div class="audit-entity-id-row">
+            <span class="audit-field-label"><i class="fa-solid fa-fingerprint"></i> Entity ID</span>
+            <code class="audit-entity-id-value">{{ selectedLog.entityId }}</code>
+          </div>
+        }
+
+        <!-- Metadata block -->
+        @if (selectedLog.metadata) {
+          <div class="audit-diff-section">
+            <div class="audit-diff-header">
+              <i class="fa-solid fa-tag"></i> Metadata
+            </div>
+            <div class="audit-kv-table">
+              @for (entry of parseJsonEntries(formatJson(selectedLog.metadata)); track entry.key) {
+                <div class="audit-kv-row">
+                  <span class="audit-kv-key">{{ entry.key }}</span>
+                  <span class="audit-kv-value" [class.kv-null]="entry.isNull">{{ entry.display }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Old State / New State side by side -->
+        <div class="audit-diff-grid">
+
+          <!-- Old State -->
+          <div class="audit-diff-section audit-diff-old">
+            <div class="audit-diff-header">
+              <i class="fa-solid fa-clock-rotate-left"></i> Before Change
+            </div>
+            @if (!selectedLog.oldValue || selectedLog.oldValue === 'null') {
+              <div class="audit-empty-state">
+                <i class="fa-solid fa-circle-dashed"></i>
+                <span>No previous state — this was a creation event.</span>
+              </div>
+            } @else if (isValidJson(selectedLog.oldValue)) {
+              <div class="audit-kv-table">
+                @for (entry of parseJsonEntries(selectedLog.oldValue); track entry.key) {
+                  <div class="audit-kv-row">
+                    <span class="audit-kv-key">{{ entry.key }}</span>
+                    <span class="audit-kv-value" [class.kv-null]="entry.isNull">{{ entry.display }}</span>
+                  </div>
+                }
+              </div>
+            } @else {
+              <pre class="audit-raw-pre">{{ formatJson(selectedLog.oldValue) }}</pre>
+            }
+          </div>
+
+          <!-- New State -->
+          <div class="audit-diff-section audit-diff-new">
+            <div class="audit-diff-header">
+              <i class="fa-solid fa-circle-check"></i> After Change
+            </div>
+            @if (!selectedLog.newValue || selectedLog.newValue === 'null') {
+              <div class="audit-empty-state">
+                <i class="fa-solid fa-trash-can"></i>
+                <span>No new state — this was a deletion event.</span>
+              </div>
+            } @else if (isValidJson(selectedLog.newValue)) {
+              <div class="audit-kv-table">
+                @for (entry of parseJsonEntries(selectedLog.newValue); track entry.key) {
+                  <div class="audit-kv-row">
+                    <span class="audit-kv-key">{{ entry.key }}</span>
+                    <span class="audit-kv-value" [class.kv-null]="entry.isNull">{{ entry.display }}</span>
+                  </div>
+                }
+              </div>
+            } @else {
+              <pre class="audit-raw-pre">{{ formatJson(selectedLog.newValue) }}</pre>
+            }
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="modal-footer">
+        <button (click)="closeModal()" class="btn-cancel">
+          <i class="fa-solid fa-xmark"></i> Close
+        </button>
+      </div>
+
+    </div>
+  </div>
+}

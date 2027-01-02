@@ -1,0 +1,73 @@
+<section class="beginner">
+  <div class="section-header">
+    <span class="accent-line"></span>
+    <h2 class="section-title">Start Contributing</h2>
+    <p class="section-subtitle">
+      Open, unassigned issues labelled as beginner friendly across our
+      repositories. Comment on an issue before you start working on it.
+    </p>
+  </div>
+
+  @if (loading) {
+    <p class="beginner__status">Loading issues...</p>
+  } @else if (error) {
+    <p class="beginner__status beginner__status--error">
+      Couldn't load issues right now.
+      <a [href]="githubSearchUrl" target="_blank" rel="noopener noreferrer"
+        >Browse them on GitHub</a
+      >
+    </p>
+  } @else if (issues.length === 0) {
+    <p class="beginner__status">
+      No beginner issues are open at the moment. Check back soon.
+    </p>
+  } @else {
+    @if (repos.length > 1) {
+      <div class="beginner__controls">
+        <label class="beginner__label" for="beginner-repo">Repository</label>
+        <select
+          id="beginner-repo"
+          class="beginner__select"
+          aria-label="Filter issues by repository"
+          (change)="onRepoChange($event)"
+        >
+          <option value="">All ({{ issues.length }})</option>
+          @for (repo of repos; track repo) {
+            <option [value]="repo">{{ repo }}</option>
+          }
+        </select>
+      </div>
+    }
+
+    <ul class="beginner__list">
+      @for (issue of visibleIssues; track issue.url) {
+        <li class="beginner__item card">
+          <a
+            class="beginner__title"
+            [href]="issue.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            >{{ issue.title }}</a
+          >
+          <div class="beginner__meta">
+            <span class="beginner__ref">{{ issue.repo }}#{{ issue.number }}</span>
+            <span>opened {{ issue.createdAt | date: 'mediumDate' }}</span>
+            @if (issue.comments > 0) {
+              <span>
+                {{ issue.comments }}
+                {{ issue.comments === 1 ? 'comment' : 'comments' }}
+              </span>
+            }
+            @for (label of issue.labels; track label.name) {
+              <span
+                class="beginner__label-chip"
+                [style.border-color]="'#' + label.color"
+                >{{ label.name }}</span
+              >
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

@@ -591,6 +591,217 @@
                     ]
                 }
             ]
+        },
+        {
+            "name": "Admin Analytics",
+            "description": "Endpoints for retrieving administrator dashboards intelligence and metrics.",
+            "item": [
+                {
+                    "name": "Get Contributor Analytics",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/contributors",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "contributors"
+                            ]
+                        },
+                        "description": "Returns consolidated analytics metrics, leaderboard rankings, participation distributions, and explorer details for contributors."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Get Repository Analytics",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/repositories",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "repositories"
+                            ]
+                        },
+                        "description": "Returns consolidated analytics metrics, rankings, distributions (stars, forks, languages, topics), and explorer details for repositories."
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Admin Profile",
+            "description": "Endpoints for retrieving administrator profile and rotating credentials.",
+            "item": [
+                {
+                    "name": "Get Profile",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/profile",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "profile"
+                            ]
+                        },
+                        "description": "Returns details of the currently authenticated administrator."
+                    },
+                    "response": [
+                        {
+                            "name": "200 OK — Success",
+                            "status": "OK",
+                            "code": 200,
+                            "header": [
+                                {
+                                    "key": "Content-Type",
+                                    "value": "application/json"
+                                }
+                            ],
+                            "body": "{\n  \"username\": \"admin\",\n  \"role\": \"administrator\",\n  \"createdAt\": \"2026-06-20T00:34:14.000Z\",\n  \"lastLoginAt\": \"2026-06-20T00:35:00.000Z\"\n}"
+                        }
+                    ]
+                },
+                {
+                    "name": "Update Username",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"username\": \"new_admin_username\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/profile/username",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "profile",
+                                "username"
+                            ]
+                        },
+                        "description": "Updates the administrator username and invalidates the session cookie."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Update Password",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"currentPassword\": \"old_password\",\n  \"newPassword\": \"new_secure_password\",\n  \"confirmPassword\": \"new_secure_password\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/profile/password",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "profile",
+                                "password"
+                            ]
+                        },
+                        "description": "Updates the administrator password and invalidates the session cookie."
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "Audit Logs",
+            "description": "Endpoints for inspecting administrative action logs and details.",
+            "item": [
+                {
+                    "name": "Get Audit Logs",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/audit",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "audit"
+                            ],
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "limit",
+                                    "value": "20"
+                                }
+                            ]
+                        },
+                        "description": "Returns a paginated list of audit activity logs."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Get Audit Log Details",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/admin/audit/:id",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "admin",
+                                "audit",
+                                ":id"
+                            ],
+                            "variable": [
+                                {
+                                    "key": "id",
+                                    "value": "log-uuid-here"
+                                }
+                            ]
+                        },
+                        "description": "Returns detailed old/new state and metadata for a specific audit log."
+                    },
+                    "response": []
+                }
+            ]
         }
     ]
 }

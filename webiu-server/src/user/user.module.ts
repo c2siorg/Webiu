@@ -1,11 +1,10 @@
 import { Module } from '@nestjs/common';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
+import { GithubModule } from '../github/github.module';
 
 @Module({
-  imports: [
-    // MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
-  ],
+  imports: [GithubModule],
   controllers: [UserController],
   providers: [UserService],
 })

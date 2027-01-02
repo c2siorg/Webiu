@@ -1,12 +1,22 @@
-import { Component, Input, OnInit, inject } from '@angular/core';
-import { HttpClientModule, HttpClient } from '@angular/common/http';
+import {
+  Component,
+  EventEmitter,
+  Input,
+  OnInit,
+  Output,
+  inject,
+} from '@angular/core';
+import { RouterModule } from '@angular/router';
+
+import { HttpClient } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { environment } from '../../../environments/environment';
+import { LANGUAGE_COLORS, DEFAULT_LANGUAGE_COLOR } from '../../common/utils/language-colors';
 
 @Component({
   selector: 'app-projects-card',
   standalone: true,
-  imports: [HttpClientModule, CommonModule],
+  imports: [CommonModule, RouterModule],
   templateUrl: './projects-card.component.html',
   styleUrls: ['./projects-card.component.scss'],
 })
@@ -22,30 +32,39 @@ export class ProjectsCardComponent implements OnInit {
   @Input() updatedAt!: string;
   @Input() org?: string;
   @Input() repo?: string;
+  @Input() stars = 0;
+  @Input() forks = 0;
+  @Input() size = 0;
+  @Input() license = '';
+  /** The topic currently used as a filter, highlighted on the card. */
+  @Input() activeTopic = '';
+  /** Emits a topic when its tag is clicked, so the page can filter by it. */
+  @Output() topicSelected = new EventEmitter<string>();
 
   issueCount = 0;
   pullRequestCount = 0;
   initialized = false;
+  languages: string[] = [];
+  techStackLoaded = false;
 
   private http = inject(HttpClient);
 
   ngOnInit(): void {
-    
     if (this.org && this.repo && !this.initialized) {
       this.fetchIssuesAndPRs();
+      this.fetchTechStack();
     } else {
-      this.initialized = true; // fallback case 
+      this.initialized = true; // no org/repo: skip the API calls
     }
   }
 
   fetchIssuesAndPRs(): void {
-    
     if (!this.org || !this.repo) {
       this.initialized = true;
       return;
     }
 
-    const apiUrl = `${environment.serverUrl}/api/issues/issuesAndPr?org=${this.org}&repo=${this.repo}`;
+    const apiUrl = `${environment.serverUrl}/api/v1/issues/issuesAndPr?org=${this.org}&repo=${this.repo}`;
     this.http
       .get<{ issues: number; pullRequests: number }>(apiUrl)
       .subscribe({
@@ -57,15 +76,30 @@ export class ProjectsCardComponent implements OnInit {
         error: (error) => {
           console.error(`Error fetching issues and PRs for ${this.repo}: `, error);
           this.initialized = true;
-        }
+        },
       });
   }
 
-  
+  fetchTechStack(): void {
+    const apiUrl = `${environment.serverUrl}/api/v1/projects/tech-stack/${this.repo}`;
+    this.http.get<{ languages: string[] }>(apiUrl).subscribe({
+      next: (data) => {
+        this.languages = data.languages ?? [];
+        this.techStackLoaded = true;
+      },
+      error: (error) => {
+        console.error('Failed to fetch tech stack:', error);
+      },
+    });
+  }
+
   public detailsVisible = false;
 
   toggleDetails() {
     this.detailsVisible = !this.detailsVisible;
+    if (this.detailsVisible && !this.techStackLoaded) {
+      this.fetchTechStack();
+    }
   }
 
   get truncatedDescription(): string {
@@ -77,18 +111,26 @@ export class ProjectsCardComponent implements OnInit {
       : this.description;
   }
 
-  getLanguageColor(): string {
-    const languageColors: Record<string, string> = {
-      Python: '#3572A5',
-      JavaScript: '#F1E05A',
-      TypeScript: '#2B7489',
-      Java: '#B07219',
-      HTML: '#E34C26',
-      'C++': '#F34B7D',
-      HCL: '#0298C3',
-      Default: '#607466',
-    };
+  selectTopic(topic: string, event: Event): void {
+    event.stopPropagation();
+    this.topicSelected.emit(topic);
+  }
 
-    return languageColors[this.language] || languageColors['Default'];
+  isActiveTopic(topic: string): boolean {
+    return (
+      !!this.activeTopic && topic.toLowerCase() === this.activeTopic.toLowerCase()
+    );
+  }
+
+  getLanguageColor(lang?: string): string {
+    return LANGUAGE_COLORS[lang ?? this.language] ?? DEFAULT_LANGUAGE_COLOR;
+  }
+
+  getFormattedSize(): string {
+    if (this.size === 0) return '0 KB';
+    if (this.size < 1024) {
+      return `${this.size} KB`;
+    }
+    return `${(this.size / 1024).toFixed(1)} MB`;
   }
 }
