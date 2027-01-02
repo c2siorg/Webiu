@@ -37,7 +37,6 @@ export class ProjectsComponent implements OnInit {
   displayProjects: Project[] = [];
   searchTerm = '';
   isLoading = true;
-  org = 'c2siorg';
   currentPage = 1;
   projectsPerPage = 9;
   totalPages = 1;
@@ -277,6 +276,14 @@ export class ProjectsComponent implements OnInit {
       this.serverTotal = 0;
       this.totalPages = 1;
       this.isLoading = false;
+    }
+  }
+
+  ownerOf(project: Project): string {
+    try {
+      return new URL(project.html_url).pathname.split('/')[1] || 'c2siorg';
+    } catch {
+      return 'c2siorg';
     }
   }
 

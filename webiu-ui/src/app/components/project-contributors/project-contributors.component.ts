@@ -17,6 +17,7 @@ type ViewMode = 'grid' | 'list';
 })
 export class ProjectContributorsComponent implements OnInit {
   @Input() projectName = '';
+  @Input() repoUrl = '';
 
   private projectService = inject(ProjectCacheService);
   private destroyRef = inject(DestroyRef);
@@ -46,28 +47,24 @@ export class ProjectContributorsComponent implements OnInit {
     }
   }
 
-  private get repoBase(): string {
-    return `https://github.com/c2siorg/${this.projectName}`;
-  }
-
   getCommitsUrl(username: string): string {
-    return `${this.repoBase}/commits?author=${encodeURIComponent(username)}`;
+    return `${this.repoUrl}/commits?author=${encodeURIComponent(username)}`;
   }
 
   getMergedPrsUrl(username: string): string {
-    return `${this.repoBase}/pulls?q=is%3Apr+is%3Amerged+author%3A${encodeURIComponent(username)}`;
+    return `${this.repoUrl}/pulls?q=is%3Apr+is%3Amerged+author%3A${encodeURIComponent(username)}`;
   }
 
   getClosedPrsUrl(username: string): string {
-    return `${this.repoBase}/pulls?q=is%3Apr+is%3Aclosed+is%3Aunmerged+author%3A${encodeURIComponent(username)}`;
+    return `${this.repoUrl}/pulls?q=is%3Apr+is%3Aclosed+is%3Aunmerged+author%3A${encodeURIComponent(username)}`;
   }
 
   getOpenPrsUrl(username: string): string {
-    return `${this.repoBase}/pulls?q=is%3Apr+is%3Aopen+author%3A${encodeURIComponent(username)}`;
+    return `${this.repoUrl}/pulls?q=is%3Apr+is%3Aopen+author%3A${encodeURIComponent(username)}`;
   }
 
   getIssuesUrl(username: string): string {
-    return `${this.repoBase}/issues?q=is%3Aissue+author%3A${encodeURIComponent(username)}`;
+    return `${this.repoUrl}/issues?q=is%3Aissue+author%3A${encodeURIComponent(username)}`;
   }
 
   getProfileUrl(username: string): string {
