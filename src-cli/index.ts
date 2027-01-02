@@ -57,6 +57,8 @@ program
   .command('init')
   .description('Interactively initialize a new Webiu portal project')
   .option('-n, --name <name>', 'Project directory name (skip prompt)')
+  .option('--save-setup', 'Save public scaffold choices and the template commit')
+  .option('--from <file>', 'Replay a saved scaffold setup')
   .action(initCommand);
 
 program
