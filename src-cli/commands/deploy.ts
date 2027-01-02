@@ -18,14 +18,12 @@ export async function deployCommand() {
         description: 'Generates render.yaml for one-click Infrastructure-as-Code deployment',
       },
       {
-        name: 'Railway (Containerized Service Deployment)',
+        name: 'Railway (configuration generation unavailable)',
         value: 'railway',
-        description: 'Generates railway.json container configuration',
       },
       {
-        name: 'Vercel + Render (Static Angular UI on Vercel + NestJS API on Render)',
+        name: 'Vercel + Render (configuration generation unavailable)',
         value: 'vercel-render',
-        description: 'Configures Vercel static build and Render backend environment',
       },
       {
         name: 'Self-Hosted Production Docker (Docker Compose)',
@@ -34,6 +32,13 @@ export async function deployCommand() {
       },
     ],
   });
+
+  if (platform === 'railway' || platform === 'vercel-render') {
+    const target = platform === 'railway' ? 'Railway' : 'Vercel + Render';
+    console.error(chalk.red(`Deployment configuration generation is unavailable for ${target}.`));
+    process.exitCode = 1;
+    return;
+  }
 
   const spinner = ora(`Generating deployment configuration files for ${platform}...`).start();
 
@@ -62,7 +67,7 @@ services:
       console.log('  1. Commit and push your changes to GitHub.');
       console.log('  2. Go to https://dashboard.render.com and choose "New Blueprint Group".');
       console.log('  3. Select your GitHub repo to deploy automatically!\n');
-    } else if (platform === 'docker') {
+    } else {
       const dockerProd = `
 version: '3.8'
 services:
@@ -85,8 +90,6 @@ services:
       console.log(`\n${chalk.bold.yellow('Next Steps for Docker:')}`);
       console.log(`  1. Run ${chalk.cyan('docker compose -f docker-compose.prod.yml up -d')}`);
       console.log('  2. Access your portal at http://localhost\n');
-    } else {
-      spinner.succeed(chalk.green(`Prepared deployment instructions for ${platform}!`));
     }
   } catch (err: any) {
     spinner.fail(chalk.red('Failed to generate deployment templates.'));
