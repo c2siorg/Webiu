@@ -136,7 +136,7 @@ The CLI operates through a structured four-phase pipeline:
 ┌───────────────────────────────────────────────────────────────────────────────────┐
 │ 4. DEPLOYMENT PHASE (webiu deploy)                                                │
 │    - Scaffolds tailored Infrastructure-as-Code manifests                          │
-│    - Supports Render, Railway, Vercel, and Production Docker Compose              │
+│    - Supports Render and Production Docker Compose                                │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -152,7 +152,7 @@ Commands:
   dev           Start local development servers (Frontend + Backend concurrently)
   build         Build production assets for both webiu-ui and webiu-server
   config        Re-configure organization metadata, branding, DB, or admin credentials
-  deploy        Launch interactive deployment generator for Render, Railway, Vercel, or Docker
+  deploy        Launch interactive deployment generator for Render or Docker
   doctor        Run Homebrew-style self-diagnostics and project health check
   docker:up     Start local Docker containers (PostgreSQL database)
   docker:down   Stop and remove local Docker containers
@@ -194,9 +194,9 @@ Generates platform-specific Infrastructure-as-Code deployment configurations bas
 
 Supported Deployment Targets:
 - **Render**: Generates `render.yaml` blueprint file for single-click fullstack web service and database deployment.
-- **Railway**: Generates `railway.json` infrastructure configuration.
-- **Vercel + Render Hybrid**: Generates `vercel.json` for hosting the Angular frontend on Vercel while connecting to NestJS hosted on Render.
 - **Self-Hosted Docker**: Generates `docker-compose.prod.yml` configured with an Nginx reverse proxy and containerized PostgreSQL database.
+
+Deployment configuration generation is currently unavailable for Railway and Vercel + Render.
 
 #### 7. `webiu docker:up`
 Spins up local PostgreSQL database containers in detached mode using Docker Compose.

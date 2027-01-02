@@ -959,14 +959,12 @@ ${chalk4.bold.cyan("====================================================")}`);
         description: "Generates render.yaml for one-click Infrastructure-as-Code deployment"
       },
       {
-        name: "Railway (Containerized Service Deployment)",
-        value: "railway",
-        description: "Generates railway.json container configuration"
+        name: "Railway (configuration generation unavailable)",
+        value: "railway"
       },
       {
-        name: "Vercel + Render (Static Angular UI on Vercel + NestJS API on Render)",
-        value: "vercel-render",
-        description: "Configures Vercel static build and Render backend environment"
+        name: "Vercel + Render (configuration generation unavailable)",
+        value: "vercel-render"
       },
       {
         name: "Self-Hosted Production Docker (Docker Compose)",
@@ -975,6 +973,12 @@ ${chalk4.bold.cyan("====================================================")}`);
       }
     ]
   });
+  if (platform === "railway" || platform === "vercel-render") {
+    const target = platform === "railway" ? "Railway" : "Vercel + Render";
+    console.error(chalk4.red(`Deployment configuration generation is unavailable for ${target}.`));
+    process.exitCode = 1;
+    return;
+  }
   const spinner = ora4(`Generating deployment configuration files for ${platform}...`).start();
   try {
     if (platform === "render") {
@@ -1002,7 +1006,7 @@ ${chalk4.bold.yellow("Next Steps for Render:")}`);
       console.log("  1. Commit and push your changes to GitHub.");
       console.log('  2. Go to https://dashboard.render.com and choose "New Blueprint Group".');
       console.log("  3. Select your GitHub repo to deploy automatically!\n");
-    } else if (platform === "docker") {
+    } else {
       const dockerProd = `
 version: '3.8'
 services:
@@ -1026,8 +1030,6 @@ services:
 ${chalk4.bold.yellow("Next Steps for Docker:")}`);
       console.log(`  1. Run ${chalk4.cyan("docker compose -f docker-compose.prod.yml up -d")}`);
       console.log("  2. Access your portal at http://localhost\n");
-    } else {
-      spinner.succeed(chalk4.green(`Prepared deployment instructions for ${platform}!`));
     }
   } catch (err) {
     spinner.fail(chalk4.red("Failed to generate deployment templates."));
@@ -1301,7 +1303,7 @@ ${chalk6.bold.green("Commands:")}
   ${chalk6.bold.cyan("dev")}             Start local development servers (Frontend + Backend)
   ${chalk6.bold.cyan("build")}           Build production assets for webiu-ui and webiu-server
   ${chalk6.bold.cyan("config")}          Re-configure org, theme, DB, or admin credentials
-  ${chalk6.bold.cyan("deploy")}          Generate deployment files (Render, Railway, Vercel, Docker)
+  ${chalk6.bold.cyan("deploy")}          Generate deployment files (Render or Docker)
   ${chalk6.bold.cyan("doctor")}          Run Homebrew-style self-diagnostics and project health check
   ${chalk6.bold.cyan("docker:up")}       Start local Docker containers (PostgreSQL DB)
   ${chalk6.bold.cyan("docker:down")}     Stop and remove local Docker containers
@@ -1475,7 +1477,7 @@ program.command("init").description("Interactively initialize a new Webiu portal
 program.command("dev").description("Start local development servers (Frontend + Backend concurrently)").action(devCommand);
 program.command("build").description("Build production assets for both webiu-ui and webiu-server").action(buildCommand);
 program.command("config").description("Re-configure organization metadata, branding, DB, or admin credentials").action(configCommand);
-program.command("deploy").description("Launch interactive deployment generator for Render, Railway, Vercel, or Docker").action(deployCommand);
+program.command("deploy").description("Launch interactive deployment generator for Render or Docker").action(deployCommand);
 program.command("doctor").description("Run Homebrew-style self-diagnostics and project health check").action(doctorCommand);
 program.command("docker:up").description("Start local Docker containers (PostgreSQL database)").action(dockerUpCommand);
 program.command("docker:down").description("Stop and remove local Docker containers").action(dockerDownCommand);

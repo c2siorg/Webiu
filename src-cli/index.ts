@@ -76,7 +76,7 @@ program
 
 program
   .command('deploy')
-  .description('Launch interactive deployment generator for Render, Railway, Vercel, or Docker')
+  .description('Launch interactive deployment generator for Render or Docker')
   .action(deployCommand);
 
 program
