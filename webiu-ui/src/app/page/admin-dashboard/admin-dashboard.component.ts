@@ -89,7 +89,11 @@ export class AdminDashboardComponent extends AdminBaseComponent implements OnIni
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
-          this.toastr.success(res.message || 'Repositories and contributors synchronized successfully.');
+          if (res.success === false) {
+            this.toastr.warning(res.message);
+          } else {
+            this.toastr.success(res.message || 'Repositories and contributors synchronized successfully.');
+          }
           this.isSyncing = false;
           this.loadDashboardData(); // Refresh the dashboard stats live
         },
