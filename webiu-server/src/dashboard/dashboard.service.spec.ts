@@ -20,6 +20,7 @@ describe('DashboardService', () => {
   let mentorRepository: jest.Mocked<Repository<GsocMentor>>;
   let systemSettingService: jest.Mocked<SystemSettingService>;
   let auditLogService: jest.Mocked<AuditLogService>;
+  let originalNodeEnv: string | undefined;
 
   const mockRepoRepository = {
     count: jest.fn(),
@@ -52,6 +53,9 @@ describe('DashboardService', () => {
   };
 
   beforeEach(async () => {
+    originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'test';
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DashboardService,
@@ -98,6 +102,11 @@ describe('DashboardService', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    if (originalNodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = originalNodeEnv;
+    }
   });
 
   describe('getDashboardSummary', () => {
