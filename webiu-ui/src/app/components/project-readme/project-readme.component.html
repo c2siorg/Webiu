@@ -1,0 +1,21 @@
+<details class="readme-card" open>
+  <summary class="readme-summary">
+    <h3>README</h3>
+    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+  </summary>
+
+  @if (loading) {
+    <p class="readme-status" role="status">Loading README...</p>
+  } @else if (error) {
+    <p class="readme-status readme-status--error">
+      Couldn't load the README right now.
+      <a [href]="repoUrl" target="_blank" rel="noopener noreferrer"
+        >Read it on GitHub</a
+      >
+    </p>
+  } @else if (html) {
+    <div class="readme-content" [innerHTML]="html"></div>
+  } @else {
+    <p class="readme-status">This project doesn't have a README yet.</p>
+  }
+</details>

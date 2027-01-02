@@ -133,6 +133,16 @@ export class ProjectController {
   }
 
   /**
+   * GET /api/v1/projects/:name/readme
+   * Returns the project's README as HTML, or null when it has none.
+   */
+  @Get(':name/readme')
+  @Header('Cache-Control', 'public, max-age=300')
+  async getProjectReadme(@Param('name') name: string) {
+    return this.projectService.getProjectReadme(name);
+  }
+
+  /**
    * GET /api/v1/projects/:name/contributors
    * Returns the list of contributors for a project.
    */

@@ -30,6 +30,7 @@ describe('ProjectService', () => {
     getRepoIssues: jest.fn(),
     getRepo: jest.fn(),
     getRepoLanguages: jest.fn(),
+    getRepoReadme: jest.fn(),
     searchBeginnerIssues: jest.fn(),
   };
 
@@ -462,5 +463,42 @@ describe('ProjectService', () => {
         InternalServerErrorException,
       );
     });
+  });
+
+  describe('getProjectReadme', () => {
+    it('should return the README HTML', async () => {
+      mockGithubService.getRepoReadme.mockResolvedValue('<h1>Webiu</h1>');
+
+      await expect(service.getProjectReadme('Webiu')).resolves.toEqual({
+        html: '<h1>Webiu</h1>',
+      });
+      expect(mockGithubService.getRepoReadme).toHaveBeenCalledWith('Webiu');
+    });
+
+    it('should return null HTML when there is no README', async () => {
+      mockGithubService.getRepoReadme.mockResolvedValue(null);
+
+      await expect(service.getProjectReadme('Webiu')).resolves.toEqual({
+        html: null,
+      });
+    });
+
+    it('should report other failures instead of a missing README', async () => {
+      mockGithubService.getRepoReadme.mockRejectedValue(new Error('502'));
+
+      await expect(service.getProjectReadme('Webiu')).rejects.toThrow(
+        InternalServerErrorException,
+      );
+    });
+
+    it.each(['', 'repo name!', '../etc', 'a/b', 'a?b', 'a#b', 'a%2Fb'])(
+      'should reject the invalid name "%s"',
+      async (name) => {
+        await expect(service.getProjectReadme(name)).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(mockGithubService.getRepoReadme).not.toHaveBeenCalled();
+      },
+    );
   });
 });

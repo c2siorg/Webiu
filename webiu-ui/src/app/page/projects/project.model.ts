@@ -157,6 +157,11 @@ export interface ProjectInsights {
   stats: InsightStats;
 }
 
+export interface ProjectReadme {
+  /** README rendered by GitHub, or null when the repository has none. */
+  html: string | null;
+}
+
 export interface Contributor {
   login: string;
   contributions: number;

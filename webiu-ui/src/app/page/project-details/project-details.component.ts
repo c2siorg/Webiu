@@ -8,6 +8,7 @@ import { Project } from '../projects/project.model';
 import { ProjectBasicInfoComponent } from '../../components/project-basic-info/project-basic-info.component';
 import { ProjectInsightsComponent } from '../../components/project-insights/project-insights.component';
 import { ProjectContributorsComponent } from '../../components/project-contributors/project-contributors.component';
+import { ProjectReadmeComponent } from '../../components/project-readme/project-readme.component';
 import { ProjectOrbitComponent } from '../../components/project-orbit/project-orbit.component';
 
 @Component({
@@ -19,6 +20,7 @@ import { ProjectOrbitComponent } from '../../components/project-orbit/project-or
     ProjectBasicInfoComponent,
     ProjectInsightsComponent,
     ProjectContributorsComponent,
+    ProjectReadmeComponent,
     ProjectOrbitComponent,
   ],
   templateUrl: './project-details.component.html',
