@@ -19,10 +19,10 @@ import chalk9 from "chalk";
 import { select, input, checkbox, confirm, password } from "@inquirer/prompts";
 import chalk2 from "chalk";
 import ora2 from "ora";
-import fs from "fs-extra";
+import fs2 from "fs-extra";
 import path from "path";
 import crypto from "crypto";
-import execa from "execa";
+import execa2 from "execa";
 
 // src-cli/utils/step-logger.ts
 import chalk from "chalk";
@@ -87,6 +87,88 @@ var StepLogger = class {
   }
 };
 
+// src-cli/utils/setup-file.ts
+import fs from "fs-extra";
+var SETUP_FILENAME = "webiu.setup.json";
+var publicName = /^[\p{L}\p{M}\p{N} ._()-]+$/u;
+var githubName = /^[a-z\d](?:[a-z\d-]{0,38})$/i;
+var navbarValues = ALL_NAVBAR_SECTIONS.map(({ value }) => value);
+function validateChoices(value) {
+  const { orgName, orgType, githubOrg, dbStrategy, themeAccent, deployTarget, navbarSections } = value ?? {};
+  if (typeof orgName !== "string" || !orgName.trim() || !publicName.test(orgName)) {
+    throw new Error("Setup orgName must use letters, numbers, spaces, periods, underscores, parentheses or hyphens.");
+  }
+  if (typeof githubOrg !== "string" || !githubName.test(githubOrg)) {
+    throw new Error("Setup githubOrg must be a GitHub organization or user name.");
+  }
+  if (!["opensource", "nonprofit", "startup", "custom"].includes(orgType)) {
+    throw new Error("Invalid setup orgType.");
+  }
+  if (!["docker-postgres", "remote-postgres"].includes(dbStrategy)) {
+    throw new Error("Invalid setup dbStrategy.");
+  }
+  if (!["#0052CC", "#10B981", "#7C3AED", "#EF4444", "#F59E0B", "#EC4899"].includes(themeAccent)) {
+    throw new Error("Invalid setup themeAccent.");
+  }
+  if (!["render", "railway", "vercel-render", "docker"].includes(deployTarget)) {
+    throw new Error("Invalid setup deployTarget.");
+  }
+  if (!Array.isArray(navbarSections) || navbarSections.some((section) => !navbarValues.includes(section)) || navbarSections[0] !== "home" || new Set(navbarSections).size !== navbarSections.length) {
+    throw new Error("Invalid setup navbarSections.");
+  }
+  return { orgName, orgType, githubOrg, dbStrategy, themeAccent, deployTarget, navbarSections };
+}
+async function readSetupFile(file) {
+  const setup = await fs.readJson(file);
+  if (setup?.schemaVersion !== 1) {
+    throw new Error("Unsupported setup schemaVersion. Expected 1.");
+  }
+  if (setup.cliVersion !== VERSION) {
+    throw new Error(`This setup file requires WebiU CLI ${setup.cliVersion ?? "(unspecified version)"}.`);
+  }
+  if (typeof setup.templateCommit !== "string" || !/^[a-f0-9]{40}$/.test(setup.templateCommit)) {
+    throw new Error("Setup templateCommit must be a full Git commit ID.");
+  }
+  return { templateCommit: setup.templateCommit, choices: validateChoices(setup.choices) };
+}
+async function writeSetupFile(file, templateCommit, choices) {
+  await fs.writeJson(
+    file,
+    { schemaVersion: 1, cliVersion: VERSION, templateCommit, choices: validateChoices(choices) },
+    { spaces: 2, flag: "wx" }
+  );
+}
+
+// src-cli/utils/template-checkout.ts
+import execa from "execa";
+async function checkoutTemplate(directory, commit) {
+  if (commit) {
+    await execa("git", ["init", directory]);
+    await execa("git", ["-C", directory, "remote", "add", "origin", WEBIU_REPO]);
+    try {
+      await execa("git", ["-C", directory, "fetch", "--depth=1", "origin", commit]);
+    } catch {
+      throw new Error(`Could not fetch template commit ${commit}. Check your connection and whether the configured template repository still serves that commit.`);
+    }
+    await execa("git", ["-C", directory, "checkout", "--detach", "FETCH_HEAD"]);
+  } else {
+    await execa("git", [
+      "clone",
+      "--branch",
+      WEBIU_BRANCH,
+      "--single-branch",
+      "--depth=1",
+      WEBIU_REPO,
+      directory
+    ]);
+  }
+  const { stdout: actualCommit } = await execa("git", ["-C", directory, "rev-parse", "HEAD"]);
+  if (commit && actualCommit !== commit) {
+    throw new Error(`Template checkout resolved to ${actualCommit}, expected ${commit}.`);
+  }
+  return actualCommit;
+}
+
 // src-cli/commands/init.ts
 var REQUIRED_GITHUB_ENV = ["GITHUB_ACCESS_TOKEN", "GITHUB_WEBHOOK_SECRET"];
 function replaceOrThrow(content, pattern, replacement, filePath, description) {
@@ -99,6 +181,8 @@ function replaceOrThrow(content, pattern, replacement, filePath, description) {
   return content.replace(pattern, replacement);
 }
 async function initCommand(options) {
+  const setup = options.from ? await readSetupFile(options.from) : void 0;
+  const saved = setup?.choices;
   printWelcomeBanner();
   console.log(`${chalk2.bold.cyan("\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501")}`);
   console.log(`${chalk2.bold.yellow("  \u{1F680} Project Setup Wizard \u2014 Answer a few questions to begin")}`);
@@ -110,20 +194,20 @@ async function initCommand(options) {
     default: "my-webiu-portal"
   });
   const normalizedPath = path.normalize(projectName);
-  if (normalizedPath.startsWith("..") || path.isAbsolute(projectName) || /[\\/]/.test(projectName)) {
+  if (normalizedPath === "." || normalizedPath.startsWith("..") || path.isAbsolute(projectName) || /[\\/]/.test(projectName)) {
     console.error(chalk2.red("\n  \u2718 Invalid project directory name. Path traversal characters (/, \\, ..) are not allowed."));
     console.error(chalk2.yellow('  Please provide a simple directory name (e.g. "my-webiu-portal").\n'));
     process.exit(1);
   }
   summary.projectName = projectName;
   printLiveSummaryCard(summary);
-  const orgName = await input({
+  const orgName = saved?.orgName ?? await input({
     message: "What is your Organization Name?",
     default: "My Community Org"
   });
   summary.orgName = orgName;
   printLiveSummaryCard(summary);
-  const orgType = await select({
+  const orgType = saved?.orgType ?? await select({
     message: "Select your Organization Type:",
     choices: [
       { name: "Open Source Community (e.g., C2SI, SugarLabs)", value: "opensource" },
@@ -134,13 +218,13 @@ async function initCommand(options) {
   });
   summary.orgType = orgType;
   printLiveSummaryCard(summary);
-  const githubOrg = await input({
+  const githubOrg = saved?.githubOrg ?? await input({
     message: "What is your GitHub Organization / User name?",
     default: "c2siorg"
   });
   summary.githubOrg = githubOrg;
   printLiveSummaryCard(summary);
-  const dbStrategy = await select({
+  const dbStrategy = saved?.dbStrategy ?? await select({
     message: "Select Database Setup Strategy:",
     choices: [
       { name: "PostgreSQL Container  (Automatic local Docker DB - Recommended)", value: "docker-postgres" },
@@ -156,7 +240,7 @@ async function initCommand(options) {
       default: databaseUrl
     });
   }
-  const themeAccent = await select({
+  const themeAccent = saved?.themeAccent ?? await select({
     message: "Select Primary UI Theme Accent Color:",
     choices: [
       { name: `${chalk2.hex("#0052CC")("\u25A0")} Ocean Blue      (#0052CC)`, value: "#0052CC" },
@@ -169,7 +253,7 @@ async function initCommand(options) {
   });
   summary.themeAccent = themeAccent;
   printLiveSummaryCard(summary);
-  const deployTarget = await select({
+  const deployTarget = saved?.deployTarget ?? await select({
     message: "Select Target Deployment Platform:",
     choices: [
       { name: "Render              (Fullstack App + Postgres DB - Guided config)", value: "render" },
@@ -196,7 +280,7 @@ ${chalk2.bold.gray("\u2500\u2500 Admin Account Setup \u2500\u2500\u2500\u2500\u2
   console.log(`
 ${chalk2.bold.gray("\u2500\u2500 Portal Navigation \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500")}
 `);
-  const selectedSections = await checkbox({
+  const selectedSections = saved?.navbarSections ?? await checkbox({
     message: "Which sections do you want in your portal's navbar?",
     choices: ALL_NAVBAR_SECTIONS,
     instructions: chalk2.gray("  Space to toggle \xB7 A to select all \xB7 Enter to confirm")
@@ -204,30 +288,29 @@ ${chalk2.bold.gray("\u2500\u2500 Portal Navigation \u2500\u2500\u2500\u2500\u250
   const navbarSections = ["home", ...selectedSections.filter((s) => s !== "home")];
   summary.navbarSections = navbarSections;
   printLiveSummaryCard(summary);
-  const projectDir = path.resolve(process.cwd(), projectName);
-  if (await fs.pathExists(projectDir)) {
-    const existing = await fs.readdir(projectDir);
-    if (existing.length > 0) {
+  const projectDestination = path.resolve(process.cwd(), projectName);
+  let projectDir = projectDestination;
+  let stagingDir;
+  if (await fs2.pathExists(projectDir)) {
+    const existing = await fs2.readdir(projectDir);
+    if (setup || options.saveSetup || existing.length > 0) {
       console.log(chalk2.red(`
   \u2718 Directory "${projectName}" already exists and is not empty.`));
       console.log(chalk2.yellow("  Please choose an empty directory or delete the existing one.\n"));
       process.exit(1);
     }
   }
-  await fs.ensureDir(projectDir);
   console.log("");
   const stepLogger = new StepLogger(8);
   try {
-    stepLogger.startStep("Cloning Webiu template repository", `branch: ${WEBIU_BRANCH}`);
-    await execa("git", [
-      "clone",
-      "--branch",
-      WEBIU_BRANCH,
-      "--single-branch",
-      "--depth=1",
-      WEBIU_REPO,
-      projectDir
-    ], { stdio: "pipe" });
+    if (setup || options.saveSetup) {
+      stagingDir = await fs2.mkdtemp(path.join(path.dirname(projectDestination), ".webiu-setup-"));
+      projectDir = stagingDir;
+    } else {
+      await fs2.ensureDir(projectDir);
+    }
+    stepLogger.startStep("Cloning Webiu template repository", setup?.templateCommit ?? WEBIU_BRANCH);
+    const templateCommit = await checkoutTemplate(projectDir, setup?.templateCommit);
     stepLogger.succeedStep(`Cloned Webiu source code into "${projectName}"`);
     stepLogger.startStep("Injecting organization & server environment settings");
     const jwtSecret = crypto.randomBytes(32).toString("hex");
@@ -245,9 +328,9 @@ ${chalk2.bold.gray("\u2500\u2500 Portal Navigation \u2500\u2500\u2500\u2500\u250
       `ADMIN_USERNAME="${adminUsername}"`,
       `ADMIN_PASSWORD="${adminPassword}"`
     ].join("\n");
-    await fs.writeFile(path.join(projectDir, ".env"), rootEnvContent);
+    await fs2.writeFile(path.join(projectDir, ".env"), rootEnvContent);
     const serverEnvPath = path.join(projectDir, "webiu-server", ".env");
-    if (await fs.pathExists(path.dirname(serverEnvPath))) {
+    if (await fs2.pathExists(path.dirname(serverEnvPath))) {
       const serverEnvContent = [
         "# Generated by Webiu CLI",
         `PORT=5050`,
@@ -266,22 +349,22 @@ ${chalk2.bold.gray("\u2500\u2500 Portal Navigation \u2500\u2500\u2500\u2500\u250
         `COOKIE_SAMESITE=lax`,
         `COOKIE_SECURE=false`
       ].join("\n");
-      await fs.writeFile(serverEnvPath, serverEnvContent);
+      await fs2.writeFile(serverEnvPath, serverEnvContent);
     }
     stepLogger.succeedStep("Configured root & server environment secrets");
     stepLogger.startStep("Configuring Angular UI assets & runtime config");
     const envTsPath = path.join(projectDir, "webiu-ui", "src", "environments", "environment.ts");
-    if (await fs.pathExists(envTsPath)) {
+    if (await fs2.pathExists(envTsPath)) {
       const envTsContent = `export const environment = {
   production: false,
   serverUrl: 'http://localhost:5050',
 };
 `;
-      await fs.writeFile(envTsPath, envTsContent);
+      await fs2.writeFile(envTsPath, envTsContent);
     }
     const uiConfigPath = path.join(projectDir, "webiu-ui", "src", "assets", "config.json");
-    if (await fs.pathExists(path.dirname(uiConfigPath))) {
-      await fs.writeJson(uiConfigPath, {
+    if (await fs2.pathExists(path.dirname(uiConfigPath))) {
+      await fs2.writeJson(uiConfigPath, {
         orgName,
         githubOrg,
         orgType,
@@ -292,9 +375,9 @@ ${chalk2.bold.gray("\u2500\u2500 Portal Navigation \u2500\u2500\u2500\u2500\u250
       }, { spaces: 2 });
     }
     const targetUiDir = path.join(projectDir, "webiu-ui", "src", "app");
-    if (await fs.pathExists(targetUiDir)) {
+    if (await fs2.pathExists(targetUiDir)) {
       const appConfigServicePath = path.join(targetUiDir, "services", "app-config.service.ts");
-      if (await fs.pathExists(path.dirname(appConfigServicePath))) {
+      if (await fs2.pathExists(path.dirname(appConfigServicePath))) {
         const appConfigCode = `import { Injectable, inject, PLATFORM_ID } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, shareReplay, catchError } from 'rxjs';
@@ -359,11 +442,11 @@ export class AppConfigService {
   }
 }
 `;
-        await fs.writeFile(appConfigServicePath, appConfigCode);
+        await fs2.writeFile(appConfigServicePath, appConfigCode);
       }
       const navbarTsPath = path.join(targetUiDir, "components", "navbar", "navbar.component.ts");
-      if (await fs.pathExists(navbarTsPath)) {
-        let navTs = await fs.readFile(navbarTsPath, "utf-8");
+      if (await fs2.pathExists(navbarTsPath)) {
+        let navTs = await fs2.readFile(navbarTsPath, "utf-8");
         if (!navTs.includes("AppConfigService")) {
           navTs = replaceOrThrow(
             navTs,
@@ -419,12 +502,12 @@ ${navSectionsLogic}`,
             navbarTsPath,
             "ngOnInit() in navbar.component.ts"
           );
-          await fs.writeFile(navbarTsPath, navTs);
+          await fs2.writeFile(navbarTsPath, navTs);
         }
       }
       const navbarHtmlPath = path.join(targetUiDir, "components", "navbar", "navbar.component.html");
-      if (await fs.pathExists(navbarHtmlPath)) {
-        let navHtml = await fs.readFile(navbarHtmlPath, "utf-8");
+      if (await fs2.pathExists(navbarHtmlPath)) {
+        let navHtml = await fs2.readFile(navbarHtmlPath, "utf-8");
         if (!navHtml.includes("@if (showProjects)")) {
           navHtml = replaceOrThrow(
             navHtml,
@@ -478,12 +561,12 @@ ${navSectionsLogic}`,
             navbarHtmlPath,
             "showIdeasPage condition in navbar.component.html"
           );
-          await fs.writeFile(navbarHtmlPath, navHtml);
+          await fs2.writeFile(navbarHtmlPath, navHtml);
         }
       }
       const heroNoiseTsPath = path.join(targetUiDir, "components", "hero-noise-background", "hero-noise-background.component.ts");
-      if (await fs.pathExists(heroNoiseTsPath)) {
-        const heroTs = await fs.readFile(heroNoiseTsPath, "utf-8");
+      if (await fs2.pathExists(heroNoiseTsPath)) {
+        const heroTs = await fs2.readFile(heroNoiseTsPath, "utf-8");
         if (!heroTs.includes("getPropertyValue('--theme-accent')")) {
           const patchedHeroTs = replaceOrThrow(
             heroTs,
@@ -501,12 +584,12 @@ ${navSectionsLogic}`,
             heroNoiseTsPath,
             "default Three.js lighting in hero-noise-background.component.ts"
           );
-          await fs.writeFile(heroNoiseTsPath, patchedHeroTs);
+          await fs2.writeFile(heroNoiseTsPath, patchedHeroTs);
         }
       }
       const appCompTsPath = path.join(targetUiDir, "app.component.ts");
-      if (await fs.pathExists(appCompTsPath)) {
-        let appTs = await fs.readFile(appCompTsPath, "utf-8");
+      if (await fs2.pathExists(appCompTsPath)) {
+        let appTs = await fs2.readFile(appCompTsPath, "utf-8");
         if (!appTs.includes("AppConfigService")) {
           appTs = replaceOrThrow(
             appTs,
@@ -541,13 +624,13 @@ import { AppConfigService } from './services/app-config.service';`,
             appCompTsPath,
             "ngOnInit() in app.component.ts"
           );
-          await fs.writeFile(appCompTsPath, appTs);
+          await fs2.writeFile(appCompTsPath, appTs);
         }
       }
     }
     const indexHtmlPath = path.join(projectDir, "webiu-ui", "src", "index.html");
-    if (await fs.pathExists(indexHtmlPath)) {
-      let indexHtml = await fs.readFile(indexHtmlPath, "utf-8");
+    if (await fs2.pathExists(indexHtmlPath)) {
+      let indexHtml = await fs2.readFile(indexHtmlPath, "utf-8");
       indexHtml = replaceOrThrow(
         indexHtml,
         /<title>.*?<\/title>/,
@@ -569,18 +652,18 @@ import { AppConfigService } from './services/app-config.service';`,
         indexHtmlPath,
         "C2SI description metadata in index.html"
       );
-      await fs.writeFile(indexHtmlPath, indexHtml);
+      await fs2.writeFile(indexHtmlPath, indexHtml);
     }
     const manifestPath = path.join(projectDir, "webiu-ui", "src", "manifest.webmanifest");
-    if (await fs.pathExists(manifestPath)) {
-      const manifest = await fs.readJson(manifestPath);
+    if (await fs2.pathExists(manifestPath)) {
+      const manifest = await fs2.readJson(manifestPath);
       manifest.name = `${orgName} Community Portal`;
       manifest.short_name = orgName;
-      await fs.writeJson(manifestPath, manifest, { spaces: 2 });
+      await fs2.writeJson(manifestPath, manifest, { spaces: 2 });
     }
     const stylesPath = path.join(projectDir, "webiu-ui", "src", "styles.scss");
-    if (await fs.pathExists(stylesPath)) {
-      let stylesContent = await fs.readFile(stylesPath, "utf-8");
+    if (await fs2.pathExists(stylesPath)) {
+      let stylesContent = await fs2.readFile(stylesPath, "utf-8");
       stylesContent = replaceOrThrow(
         stylesContent,
         /--theme-accent:\s*#[0-9A-Fa-f]{6};/,
@@ -602,11 +685,11 @@ import { AppConfigService } from './services/app-config.service';`,
         stylesPath,
         "--theme-accent-glow in styles.scss"
       );
-      await fs.writeFile(stylesPath, stylesContent);
+      await fs2.writeFile(stylesPath, stylesContent);
     }
     const homepagePath = path.join(projectDir, "webiu-ui", "src", "app", "page", "homepage", "homepage.component.html");
-    if (await fs.pathExists(homepagePath)) {
-      let homepageHtml = await fs.readFile(homepagePath, "utf-8");
+    if (await fs2.pathExists(homepagePath)) {
+      let homepageHtml = await fs2.readFile(homepagePath, "utf-8");
       const words = orgName.toUpperCase().split(/\s+/).filter(Boolean);
       const midpoint = Math.ceil(words.length / 2);
       const row1Words = words.slice(0, midpoint);
@@ -637,7 +720,7 @@ import { AppConfigService } from './services/app-config.service';`,
         homepagePath,
         "hero title in homepage.component.html"
       );
-      await fs.writeFile(homepagePath, homepageHtml);
+      await fs2.writeFile(homepagePath, homepageHtml);
     }
     stepLogger.succeedStep("Configured Angular runtime assets & Manifest");
     stepLogger.startStep("Applying dynamic CSS theme accent variables", `accent: ${themeAccent}`);
@@ -649,6 +732,22 @@ import { AppConfigService } from './services/app-config.service';`,
     stepLogger.startStep("Preparing dependency installation engine");
     stepLogger.succeedStep("Dependency installation engine ready");
     stepLogger.startStep("Finalizing project scaffolding setup");
+    if (options.saveSetup) {
+      await writeSetupFile(path.join(projectDir, SETUP_FILENAME), templateCommit, {
+        orgName,
+        orgType,
+        githubOrg,
+        dbStrategy,
+        themeAccent,
+        deployTarget,
+        navbarSections
+      });
+    }
+    if (stagingDir) {
+      await fs2.move(stagingDir, projectDestination, { overwrite: false });
+      stagingDir = void 0;
+      projectDir = projectDestination;
+    }
     stepLogger.succeedStep(`Project "${projectName}" scaffolded successfully!`);
     const missingGithubEnv = REQUIRED_GITHUB_ENV.filter(
       (key) => !process.env[key]?.trim()
@@ -667,7 +766,7 @@ import { AppConfigService } from './services/app-config.service';`,
     });
     const shouldInstall = await confirm({
       message: `Install all dependencies now? ${chalk2.gray("(npm install in webiu-server + webiu-ui)")}`,
-      default: true
+      default: !setup
     });
     if (shouldInstall) {
       await runInstall(projectDir);
@@ -684,15 +783,19 @@ import { AppConfigService } from './services/app-config.service';`,
     }
   } catch (err) {
     stepLogger.failStep("Scaffolding failed!");
-    if (err.message && err.message.includes("git")) {
+    if (err.code === "ENOENT" && err.command?.startsWith("git ")) {
       console.error(chalk2.red("\n  Git is required to scaffold a Webiu project."));
       console.error(chalk2.yellow("  Please install git from https://git-scm.com and try again.\n"));
     } else {
       console.error(err);
     }
-    const existing = await fs.readdir(projectDir).catch(() => []);
-    if (existing.length === 0) {
-      await fs.remove(projectDir);
+    if (stagingDir) {
+      await fs2.remove(stagingDir);
+    } else if (!setup && !options.saveSetup) {
+      const existing = await fs2.readdir(projectDir).catch(() => []);
+      if (existing.length === 0) {
+        await fs2.remove(projectDir);
+      }
     }
     process.exit(1);
   }
@@ -708,12 +811,12 @@ async function runInstall(projectDir) {
     text: "Installing frontend dependencies (webiu-ui)...",
     color: "green"
   }).start();
-  const installServer = execa("npm", ["install"], { cwd: serverDir, stdio: "pipe" }).then(() => {
+  const installServer = execa2("npm", ["install"], { cwd: serverDir, stdio: "pipe" }).then(() => {
     serverSpinner.succeed(chalk2.green("  \u2714 Backend dependencies installed"));
   }).catch(() => {
     serverSpinner.fail(chalk2.red("  \u2718 Backend install failed \u2014 run: cd webiu-server && npm install"));
   });
-  const installUi = execa("npm", ["install"], { cwd: uiDir, stdio: "pipe" }).then(() => {
+  const installUi = execa2("npm", ["install"], { cwd: uiDir, stdio: "pipe" }).then(() => {
     uiSpinner.succeed(chalk2.green("  \u2714 Frontend dependencies installed"));
   }).catch(() => {
     uiSpinner.fail(chalk2.red("  \u2718 Frontend install failed \u2014 run: cd webiu-ui && npm install"));
@@ -725,14 +828,14 @@ async function runInstall(projectDir) {
 import { select as select2, input as input2, checkbox as checkbox2, password as password2 } from "@inquirer/prompts";
 import chalk3 from "chalk";
 import ora3 from "ora";
-import fs2 from "fs-extra";
+import fs3 from "fs-extra";
 import path2 from "path";
 async function configCommand() {
   printCompactHeader("webiu config \u2014 Interactive Configuration Manager");
   const rootEnvPath = path2.join(process.cwd(), ".env");
   const serverEnvPath = path2.join(process.cwd(), "webiu-server", ".env");
   const uiConfigPath = path2.join(process.cwd(), "webiu-ui", "src", "assets", "config.json");
-  const isWebiuProject = await fs2.pathExists(rootEnvPath) && await fs2.pathExists(path2.join(process.cwd(), "webiu-server")) && await fs2.pathExists(path2.join(process.cwd(), "webiu-ui"));
+  const isWebiuProject = await fs3.pathExists(rootEnvPath) && await fs3.pathExists(path2.join(process.cwd(), "webiu-server")) && await fs3.pathExists(path2.join(process.cwd(), "webiu-ui"));
   if (!isWebiuProject) {
     console.error(chalk3.red("\n  \u2718 Not inside a Webiu project directory."));
     console.error(chalk3.yellow("  Please run this command from inside your project folder (e.g. cd my-webiu-portal)\n"));
@@ -740,7 +843,7 @@ async function configCommand() {
   }
   let currentEnv = {};
   try {
-    const envContent = await fs2.readFile(rootEnvPath, "utf-8");
+    const envContent = await fs3.readFile(rootEnvPath, "utf-8");
     for (const line of envContent.split("\n")) {
       if (line.startsWith("#") || !line.includes("=")) continue;
       const eqIdx = line.indexOf("=");
@@ -809,8 +912,8 @@ Select new accent color:`,
   }
   const spinner = ora3({ text: "Writing updated configuration across portal...", color: "cyan" }).start();
   try {
-    if (await fs2.pathExists(rootEnvPath)) {
-      let envContent = await fs2.readFile(rootEnvPath, "utf-8");
+    if (await fs3.pathExists(rootEnvPath)) {
+      let envContent = await fs3.readFile(rootEnvPath, "utf-8");
       for (const [key, val] of Object.entries(updates)) {
         const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const regex = new RegExp(`^${escapedKey}=.*$`, "m");
@@ -822,10 +925,10 @@ Select new accent color:`,
 ${newLine}`;
         }
       }
-      await fs2.writeFile(rootEnvPath, envContent);
+      await fs3.writeFile(rootEnvPath, envContent);
     }
-    if (await fs2.pathExists(serverEnvPath)) {
-      let serverEnv = await fs2.readFile(serverEnvPath, "utf-8");
+    if (await fs3.pathExists(serverEnvPath)) {
+      let serverEnv = await fs3.readFile(serverEnvPath, "utf-8");
       for (const [key, val] of Object.entries(updates)) {
         const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const regex = new RegExp(`^${escapedKey}=.*$`, "m");
@@ -837,30 +940,30 @@ ${newLine}`;
 ${newLine}`;
         }
       }
-      await fs2.writeFile(serverEnvPath, serverEnv);
+      await fs3.writeFile(serverEnvPath, serverEnv);
     }
-    if (await fs2.pathExists(uiConfigPath)) {
-      const config = await fs2.readJson(uiConfigPath);
+    if (await fs3.pathExists(uiConfigPath)) {
+      const config = await fs3.readJson(uiConfigPath);
       if (updates["ORG_NAME"]) config.orgName = updates["ORG_NAME"];
       if (updates["GITHUB_ORG_NAME"]) config.githubOrg = updates["GITHUB_ORG_NAME"];
       if (updates["THEME_ACCENT"]) config.themeAccent = updates["THEME_ACCENT"];
       if (newNavbarSections) config.navbarSections = newNavbarSections;
-      await fs2.writeJson(uiConfigPath, config, { spaces: 2 });
+      await fs3.writeJson(uiConfigPath, config, { spaces: 2 });
     }
     if (updates["THEME_ACCENT"]) {
       const stylesPath = path2.join(process.cwd(), "webiu-ui", "src", "styles.scss");
-      if (await fs2.pathExists(stylesPath)) {
-        let styles = await fs2.readFile(stylesPath, "utf-8");
+      if (await fs3.pathExists(stylesPath)) {
+        let styles = await fs3.readFile(stylesPath, "utf-8");
         const accent = updates["THEME_ACCENT"];
         styles = styles.replace(/--theme-accent:\s*#[0-9A-Fa-f]{6};/, `--theme-accent:       ${accent};`);
         styles = styles.replace(/--theme-accent-dim:\s*rgba\(.*?\);/, `--theme-accent-dim:   ${accent}26;`);
         styles = styles.replace(/--theme-accent-glow:\s*.*?;/, `--theme-accent-glow:  0 0 24px ${accent}40;`);
-        await fs2.writeFile(stylesPath, styles);
+        await fs3.writeFile(stylesPath, styles);
       }
     }
     const appConfigPath = path2.join(process.cwd(), "webiu-ui", "src", "app", "services", "app-config.service.ts");
-    if (await fs2.pathExists(appConfigPath)) {
-      let code = await fs2.readFile(appConfigPath, "utf-8");
+    if (await fs3.pathExists(appConfigPath)) {
+      let code = await fs3.readFile(appConfigPath, "utf-8");
       if (updates["THEME_ACCENT"]) {
         code = code.replace(/themeAccent:\s*'#[0-9A-Fa-f]{6}'/, `themeAccent: '${updates["THEME_ACCENT"]}'`);
       }
@@ -870,32 +973,32 @@ ${newLine}`;
       if (newNavbarSections) {
         code = code.replace(/navbarSections:\s*\[.*?\]/s, `navbarSections: ${JSON.stringify(newNavbarSections)}`);
       }
-      await fs2.writeFile(appConfigPath, code);
+      await fs3.writeFile(appConfigPath, code);
     }
     if (newNavbarSections) {
       const navTsPath = path2.join(process.cwd(), "webiu-ui", "src", "app", "components", "navbar", "navbar.component.ts");
-      if (await fs2.pathExists(navTsPath)) {
-        let navTs = await fs2.readFile(navTsPath, "utf-8");
+      if (await fs3.pathExists(navTsPath)) {
+        let navTs = await fs3.readFile(navTsPath, "utf-8");
         navTs = navTs.replace(/showProjects\s*=\s*(true|false);/, `showProjects = ${newNavbarSections.includes("projects")};`);
         navTs = navTs.replace(/showPublications\s*=\s*(true|false);/, `showPublications = ${newNavbarSections.includes("publications")};`);
         navTs = navTs.replace(/showContributors\s*=\s*(true|false);/, `showContributors = ${newNavbarSections.includes("contributors")};`);
         navTs = navTs.replace(/showCommunity\s*=\s*(true|false);/, `showCommunity = ${newNavbarSections.includes("community")};`);
         navTs = navTs.replace(/showOpportunities\s*=\s*(true|false);/, `showOpportunities = ${newNavbarSections.includes("opportunities")};`);
         navTs = navTs.replace(/showGsoc\s*=\s*(true|false);/, `showGsoc = ${newNavbarSections.includes("gsoc")};`);
-        await fs2.writeFile(navTsPath, navTs);
+        await fs3.writeFile(navTsPath, navTs);
       }
     }
     if (updates["ORG_NAME"]) {
       const orgName = updates["ORG_NAME"];
       const indexPath = path2.join(process.cwd(), "webiu-ui", "src", "index.html");
-      if (await fs2.pathExists(indexPath)) {
-        let html = await fs2.readFile(indexPath, "utf-8");
+      if (await fs3.pathExists(indexPath)) {
+        let html = await fs3.readFile(indexPath, "utf-8");
         html = html.replace(/<title>.*?<\/title>/, `<title>${orgName} \u2014 Community Portal</title>`);
-        await fs2.writeFile(indexPath, html);
+        await fs3.writeFile(indexPath, html);
       }
       const homepagePath = path2.join(process.cwd(), "webiu-ui", "src", "app", "page", "homepage", "homepage.component.html");
-      if (await fs2.pathExists(homepagePath)) {
-        let hp = await fs2.readFile(homepagePath, "utf-8");
+      if (await fs3.pathExists(homepagePath)) {
+        let hp = await fs3.readFile(homepagePath, "utf-8");
         const words = orgName.toUpperCase().split(/\s+/).filter(Boolean);
         const midpoint = Math.ceil(words.length / 2);
         const row1Words = words.slice(0, midpoint);
@@ -918,7 +1021,7 @@ ${newLine}`;
         </span>
       </h1>`;
         hp = hp.replace(/<h1 class="hero-title"[\s\S]*?<\/h1>/, newTitle);
-        await fs2.writeFile(homepagePath, hp);
+        await fs3.writeFile(homepagePath, hp);
       }
     }
     spinner.succeed(chalk3.green("  \u2714 Configuration updated successfully!"));
@@ -942,7 +1045,7 @@ ${newLine}`;
 import { select as select3 } from "@inquirer/prompts";
 import chalk4 from "chalk";
 import ora4 from "ora";
-import fs3 from "fs-extra";
+import fs4 from "fs-extra";
 import path3 from "path";
 async function deployCommand() {
   console.log(`
@@ -995,7 +1098,7 @@ services:
     buildCommand: cd webiu-ui && npm install && npm run build
     staticPublishPath: ./webiu-ui/dist/webiu/browser
 `.trim();
-      await fs3.writeFile(path3.join(process.cwd(), "render.yaml"), renderYaml);
+      await fs4.writeFile(path3.join(process.cwd(), "render.yaml"), renderYaml);
       spinner.succeed(chalk4.green("Generated render.yaml successfully! XD"));
       console.log(`
 ${chalk4.bold.yellow("Next Steps for Render:")}`);
@@ -1020,7 +1123,7 @@ services:
       - "80:80"
     restart: always
 `.trim();
-      await fs3.writeFile(path3.join(process.cwd(), "docker-compose.prod.yml"), dockerProd);
+      await fs4.writeFile(path3.join(process.cwd(), "docker-compose.prod.yml"), dockerProd);
       spinner.succeed(chalk4.green("Generated docker-compose.prod.yml successfully! :D"));
       console.log(`
 ${chalk4.bold.yellow("Next Steps for Docker:")}`);
@@ -1038,9 +1141,9 @@ ${chalk4.bold.yellow("Next Steps for Docker:")}`);
 // src-cli/commands/doctor.ts
 import chalk5 from "chalk";
 import path4 from "path";
-import fs4 from "fs-extra";
+import fs5 from "fs-extra";
 import net from "net";
-import execa2 from "execa";
+import execa3 from "execa";
 import { parse as parseEnv } from "dotenv";
 var githubEnvChecks = [
   {
@@ -1106,7 +1209,7 @@ async function doctorCommand() {
     });
   }
   try {
-    const { stdout: npmVer } = await execa2("npm", ["--version"]);
+    const { stdout: npmVer } = await execa3("npm", ["--version"]);
     results.push({
       title: "npm Package Manager",
       status: "ok",
@@ -1121,7 +1224,7 @@ async function doctorCommand() {
     });
   }
   try {
-    const { stdout: gitVer } = await execa2("git", ["--version"]);
+    const { stdout: gitVer } = await execa3("git", ["--version"]);
     results.push({
       title: "Git Version Control",
       status: "ok",
@@ -1136,7 +1239,7 @@ async function doctorCommand() {
     });
   }
   try {
-    await execa2("docker", ["info"], { stdio: "ignore" });
+    await execa3("docker", ["info"], { stdio: "ignore" });
     results.push({
       title: "Docker Engine",
       status: "ok",
@@ -1154,7 +1257,7 @@ async function doctorCommand() {
   const serverDir = path4.join(rootDir, "webiu-server");
   const uiDir = path4.join(rootDir, "webiu-ui");
   const envPath = path4.join(rootDir, ".env");
-  const isProject = await fs4.pathExists(serverDir) && await fs4.pathExists(uiDir);
+  const isProject = await fs5.pathExists(serverDir) && await fs5.pathExists(uiDir);
   if (isProject) {
     results.push({
       title: "Webiu Project Structure",
@@ -1162,9 +1265,9 @@ async function doctorCommand() {
       message: `Webiu project detected at ${chalk5.cyan(rootDir)}`
     });
     const uiPkgPath = path4.join(uiDir, "package.json");
-    if (await fs4.pathExists(uiPkgPath)) {
+    if (await fs5.pathExists(uiPkgPath)) {
       try {
-        const uiPkg = await fs4.readJson(uiPkgPath);
+        const uiPkg = await fs5.readJson(uiPkgPath);
         const ngVer = uiPkg.dependencies?.["@angular/core"] || uiPkg.devDependencies?.["@angular/core"] || "Unknown";
         results.push({
           title: "Angular UI Framework",
@@ -1175,9 +1278,9 @@ async function doctorCommand() {
       }
     }
     const serverPkgPath = path4.join(serverDir, "package.json");
-    if (await fs4.pathExists(serverPkgPath)) {
+    if (await fs5.pathExists(serverPkgPath)) {
       try {
-        const serverPkg = await fs4.readJson(serverPkgPath);
+        const serverPkg = await fs5.readJson(serverPkgPath);
         const nestVer = serverPkg.dependencies?.["@nestjs/core"] || serverPkg.devDependencies?.["@nestjs/core"] || "Unknown";
         results.push({
           title: "NestJS Backend API",
@@ -1190,9 +1293,9 @@ async function doctorCommand() {
     let dbHost = "localhost";
     let dbPort = 5433;
     const serverEnvPath = path4.join(serverDir, ".env");
-    const hasServerEnv = await fs4.pathExists(serverEnvPath);
+    const hasServerEnv = await fs5.pathExists(serverEnvPath);
     const targetEnvPath = hasServerEnv ? serverEnvPath : envPath;
-    const envContent = await fs4.pathExists(targetEnvPath) ? await fs4.readFile(targetEnvPath, "utf-8") : void 0;
+    const envContent = await fs5.pathExists(targetEnvPath) ? await fs5.readFile(targetEnvPath, "utf-8") : void 0;
     if (envContent !== void 0) {
       const dbMatch = envContent.match(/^DATABASE_URL="?([^"\n]+)"?/m);
       if (dbMatch) {
@@ -1328,14 +1431,14 @@ ${chalk6.gray("Maintainers: Ceylon Computer Science Institute (C2SI)")}
 }
 
 // src-cli/commands/docker.ts
-import { execa as execa3 } from "execa";
+import { execa as execa4 } from "execa";
 import chalk7 from "chalk";
 async function dockerUpCommand() {
   console.log(`
 ${chalk7.bold.cyan("Starting Docker containerized environment... :D")}
 `);
   try {
-    await execa3("docker", ["compose", "up", "-d"], { stdio: "inherit" });
+    await execa4("docker", ["compose", "up", "-d"], { stdio: "inherit" });
     console.log(chalk7.green("\nDocker containers started successfully! XD"));
   } catch (err) {
     console.error(chalk7.red("Failed to start Docker containers:"), err);
@@ -1346,7 +1449,7 @@ async function dockerDownCommand() {
 ${chalk7.bold.cyan("Stopping Docker containerized environment...")}
 `);
   try {
-    await execa3("docker", ["compose", "down"], { stdio: "inherit" });
+    await execa4("docker", ["compose", "down"], { stdio: "inherit" });
     console.log(chalk7.green("\nDocker containers stopped cleanly."));
   } catch (err) {
     console.error(chalk7.red("Failed to stop Docker containers:"), err);
@@ -1355,7 +1458,7 @@ ${chalk7.bold.cyan("Stopping Docker containerized environment...")}
 
 // src-cli/utils/updater.ts
 import chalk8 from "chalk";
-import fs5 from "fs-extra";
+import fs6 from "fs-extra";
 import path5 from "path";
 import os from "os";
 import https from "https";
@@ -1400,11 +1503,11 @@ function fetchLatestNpmVersion() {
 }
 async function checkForUpdates() {
   try {
-    await fs5.ensureDir(CACHE_DIR);
+    await fs6.ensureDir(CACHE_DIR);
     let cache = null;
-    if (await fs5.pathExists(CACHE_FILE)) {
+    if (await fs6.pathExists(CACHE_FILE)) {
       try {
-        cache = await fs5.readJson(CACHE_FILE);
+        cache = await fs6.readJson(CACHE_FILE);
       } catch {
         cache = null;
       }
@@ -1415,7 +1518,7 @@ async function checkForUpdates() {
     }
     const latest = await fetchLatestNpmVersion();
     if (latest) {
-      await fs5.writeJson(CACHE_FILE, {
+      await fs6.writeJson(CACHE_FILE, {
         lastChecked: now,
         latestVersion: latest
       }, { spaces: 2 });
@@ -1471,7 +1574,7 @@ program.configureOutput({
   },
   writeErr: (str) => process.stderr.write(str)
 });
-program.command("init").description("Interactively initialize a new Webiu portal project").option("-n, --name <name>", "Project directory name (skip prompt)").action(initCommand);
+program.command("init").description("Interactively initialize a new Webiu portal project").option("-n, --name <name>", "Project directory name (skip prompt)").option("--save-setup", "Save public scaffold choices and the template commit").option("--from <file>", "Replay a saved scaffold setup").action(initCommand);
 program.command("dev").description("Start local development servers (Frontend + Backend concurrently)").action(devCommand);
 program.command("build").description("Build production assets for both webiu-ui and webiu-server").action(buildCommand);
 program.command("config").description("Re-configure organization metadata, branding, DB, or admin credentials").action(configCommand);

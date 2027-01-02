@@ -7,7 +7,9 @@ import crypto from 'crypto';
 import execa from 'execa';
 import { printWelcomeBanner, printLiveSummaryCard, printFinalVictoryScreen } from '../utils/banner';
 import { StepLogger } from '../utils/step-logger';
-import { WEBIU_REPO, WEBIU_BRANCH, ALL_NAVBAR_SECTIONS } from '../constants';
+import { WEBIU_BRANCH, ALL_NAVBAR_SECTIONS } from '../constants';
+import { readSetupFile, writeSetupFile, SETUP_FILENAME } from '../utils/setup-file';
+import { checkoutTemplate } from '../utils/template-checkout';
 
 const REQUIRED_GITHUB_ENV = ['GITHUB_ACCESS_TOKEN', 'GITHUB_WEBHOOK_SECRET'] as const;
 
@@ -32,7 +34,9 @@ function replaceOrThrow(
 }
 
 
-export async function initCommand(options: { name?: string }) {
+export async function initCommand(options: { name?: string; from?: string; saveSetup?: boolean }) {
+  const setup = options.from ? await readSetupFile(options.from) : undefined;
+  const saved = setup?.choices;
   // ── GREETING BANNER ────────────────────────────────────────────────────────
   printWelcomeBanner();
 
@@ -50,7 +54,7 @@ export async function initCommand(options: { name?: string }) {
   });
   // Guard: Path traversal protection
   const normalizedPath = path.normalize(projectName);
-  if (normalizedPath.startsWith('..') || path.isAbsolute(projectName) || /[\\/]/.test(projectName)) {
+  if (normalizedPath === '.' || normalizedPath.startsWith('..') || path.isAbsolute(projectName) || /[\\/]/.test(projectName)) {
     console.error(chalk.red('\n  ✘ Invalid project directory name. Path traversal characters (/, \\, ..) are not allowed.'));
     console.error(chalk.yellow('  Please provide a simple directory name (e.g. "my-webiu-portal").\n'));
     process.exit(1);
@@ -59,14 +63,14 @@ export async function initCommand(options: { name?: string }) {
   summary.projectName = projectName;
   printLiveSummaryCard(summary);
 
-  const orgName = await input({
+  const orgName = saved?.orgName ?? await input({
     message: 'What is your Organization Name?',
     default: 'My Community Org',
   });
   summary.orgName = orgName;
   printLiveSummaryCard(summary);
 
-  const orgType = await select({
+  const orgType = saved?.orgType ?? await select({
     message: 'Select your Organization Type:',
     choices: [
       { name: 'Open Source Community (e.g., C2SI, SugarLabs)', value: 'opensource' },
@@ -78,14 +82,14 @@ export async function initCommand(options: { name?: string }) {
   summary.orgType = orgType;
   printLiveSummaryCard(summary);
 
-  const githubOrg = await input({
+  const githubOrg = saved?.githubOrg ?? await input({
     message: 'What is your GitHub Organization / User name?',
     default: 'c2siorg',
   });
   summary.githubOrg = githubOrg;
   printLiveSummaryCard(summary);
 
-  const dbStrategy = await select({
+  const dbStrategy = saved?.dbStrategy ?? await select({
     message: 'Select Database Setup Strategy:',
     choices: [
       { name: 'PostgreSQL Container  (Automatic local Docker DB - Recommended)', value: 'docker-postgres' },
@@ -103,7 +107,7 @@ export async function initCommand(options: { name?: string }) {
     });
   }
 
-  const themeAccent = await select({
+  const themeAccent = saved?.themeAccent ?? await select({
     message: 'Select Primary UI Theme Accent Color:',
     choices: [
       { name: `${chalk.hex('#0052CC')('■')} Ocean Blue      (#0052CC)`, value: '#0052CC' },
@@ -117,7 +121,7 @@ export async function initCommand(options: { name?: string }) {
   summary.themeAccent = themeAccent;
   printLiveSummaryCard(summary);
 
-  const deployTarget = await select({
+  const deployTarget = saved?.deployTarget ?? await select({
     message: 'Select Target Deployment Platform:',
     choices: [
       { name: 'Render              (Fullstack App + Postgres DB - Guided config)', value: 'render' },
@@ -147,7 +151,7 @@ export async function initCommand(options: { name?: string }) {
   // ── Step 3: Navbar sections ───────────────────────────────────────────────
   console.log(`\n${chalk.bold.gray('── Portal Navigation ────────────────────────────────────')}\n`);
 
-  const selectedSections = await checkbox({
+  const selectedSections = saved?.navbarSections ?? await checkbox({
     message: 'Which sections do you want in your portal\'s navbar?',
     choices: ALL_NAVBAR_SECTIONS,
     instructions: chalk.gray('  Space to toggle · A to select all · Enter to confirm'),
@@ -160,34 +164,34 @@ export async function initCommand(options: { name?: string }) {
 
   // ── Step 4: Scaffold the project ──────────────────────────────────────────
 
-  const projectDir = path.resolve(process.cwd(), projectName);
+  const projectDestination = path.resolve(process.cwd(), projectName);
+  let projectDir = projectDestination;
+  let stagingDir: string | undefined;
 
   // Check if target directory already exists and is non-empty
   if (await fs.pathExists(projectDir)) {
     const existing = await fs.readdir(projectDir);
-    if (existing.length > 0) {
+    if (setup || options.saveSetup || existing.length > 0) {
       console.log(chalk.red(`\n  ✘ Directory "${projectName}" already exists and is not empty.`));
       console.log(chalk.yellow('  Please choose an empty directory or delete the existing one.\n'));
       process.exit(1);
     }
   }
 
-  await fs.ensureDir(projectDir);
   console.log('');
 
   const stepLogger = new StepLogger(8);
 
   try {
-    // ── Step 1: Clone template repository ──────────────────────────────────
-    stepLogger.startStep('Cloning Webiu template repository', `branch: ${WEBIU_BRANCH}`);
-    await execa('git', [
-      'clone',
-      '--branch', WEBIU_BRANCH,
-      '--single-branch',
-      '--depth=1',
-      WEBIU_REPO,
-      projectDir,
-    ], { stdio: 'pipe' });
+    if (setup || options.saveSetup) {
+      stagingDir = await fs.mkdtemp(path.join(path.dirname(projectDestination), '.webiu-setup-'));
+      projectDir = stagingDir;
+    } else {
+      await fs.ensureDir(projectDir);
+    }
+
+    stepLogger.startStep('Cloning Webiu template repository', setup?.templateCommit ?? WEBIU_BRANCH);
+    const templateCommit = await checkoutTemplate(projectDir, setup?.templateCommit);
     stepLogger.succeedStep(`Cloned Webiu source code into "${projectName}"`);
 
     // ── Step 2: Inject organization & backend configuration ─────────────────
@@ -655,6 +659,18 @@ export class AppConfigService {
 
     // ── Step 8: Finalize setup ───────────────────────────────────────────────
     stepLogger.startStep('Finalizing project scaffolding setup');
+    if (options.saveSetup) {
+      await writeSetupFile(path.join(projectDir, SETUP_FILENAME), templateCommit, {
+        orgName, orgType, githubOrg, dbStrategy, themeAccent, deployTarget, navbarSections,
+      });
+    }
+
+    if (stagingDir) {
+      await fs.move(stagingDir, projectDestination, { overwrite: false });
+      stagingDir = undefined;
+      projectDir = projectDestination;
+    }
+
     stepLogger.succeedStep(`Project "${projectName}" scaffolded successfully!`);
 
     const missingGithubEnv = REQUIRED_GITHUB_ENV.filter(
@@ -678,7 +694,7 @@ export class AppConfigService {
     // ── Optional: auto-install dependencies ──────────────────────────────────
     const shouldInstall = await confirm({
       message: `Install all dependencies now? ${chalk.gray('(npm install in webiu-server + webiu-ui)')}`,
-      default: true,
+      default: !setup,
     });
 
     if (shouldInstall) {
@@ -701,17 +717,20 @@ export class AppConfigService {
   } catch (err: any) {
     stepLogger.failStep('Scaffolding failed!');
 
-    if (err.message && err.message.includes('git')) {
+    if (err.code === 'ENOENT' && err.command?.startsWith('git ')) {
       console.error(chalk.red('\n  Git is required to scaffold a Webiu project.'));
       console.error(chalk.yellow('  Please install git from https://git-scm.com and try again.\n'));
     } else {
       console.error(err);
     }
 
-    // Clean up empty directory on failure
-    const existing = await fs.readdir(projectDir).catch(() => []);
-    if (existing.length === 0) {
-      await fs.remove(projectDir);
+    if (stagingDir) {
+      await fs.remove(stagingDir);
+    } else if (!setup && !options.saveSetup) {
+      const existing = await fs.readdir(projectDir).catch(() => []);
+      if (existing.length === 0) {
+        await fs.remove(projectDir);
+      }
     }
 
     process.exit(1);
