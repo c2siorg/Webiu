@@ -1,12 +1,15 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { GsocIdeaService } from './gsoc-idea.service';
-import { GsocIdea } from '../database/entities/gsoc-idea.entity';
+import {
+  GsocIdea,
+  GSOC_IDEA_NUMBER_CONSTRAINT,
+} from '../database/entities/gsoc-idea.entity';
 import { GsocProgram } from '../database/entities/gsoc-program.entity';
 import { GsocMentor } from '../database/entities/gsoc-mentor.entity';
 import { SystemSettingService } from '../system-setting/system-setting.service';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AuditLogService } from '../audit-log/audit-log.service';
 
 describe('GsocIdeaService', () => {
@@ -109,4 +112,45 @@ describe('GsocIdeaService', () => {
       expect(ideaRepository.save).toHaveBeenCalled();
     });
   });
+
+  it.each(['create', 'update'] as const)(
+    'returns a conflict if %s uses a number taken in the same program',
+    async (operation) => {
+      const idea = {
+        id: 'idea-id',
+        programId: 'program-id',
+        projectNumber: 3,
+        title: 'Idea',
+        explanation: 'Description',
+        difficulty: 'Easy',
+        displayOrder: 0,
+      };
+      programRepository.findOne.mockResolvedValueOnce({
+        id: idea.programId,
+      } as GsocProgram);
+      ideaRepository.create.mockReturnValueOnce(idea as GsocIdea);
+      ideaRepository.findOne.mockResolvedValueOnce(idea as GsocIdea);
+      ideaRepository.save.mockRejectedValueOnce(
+        new QueryFailedError(
+          'SAVE gsoc_ideas',
+          [],
+          Object.assign(new Error('Duplicate key'), {
+            code: '23505',
+            constraint: GSOC_IDEA_NUMBER_CONSTRAINT,
+          }),
+        ),
+      );
+
+      const result =
+        operation === 'create'
+          ? service.create(idea)
+          : service.update(idea.id, { projectNumber: 3 });
+
+      await expect(result).rejects.toThrow(
+        new ConflictException(
+          'Project number 3 is already in use in this program. Choose another number.',
+        ),
+      );
+    },
+  );
 });
