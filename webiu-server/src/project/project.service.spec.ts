@@ -9,6 +9,13 @@ import { ProjectService } from './project.service';
 import { GithubService } from '../github/github.service';
 import { GithubGraphqlService } from '../github/github.graphql.service';
 import { CacheService } from '../common/cache.service';
+import { AxiosError, AxiosResponse } from 'axios';
+
+const githubError = (status: number) =>
+  new AxiosError('GitHub error', undefined, undefined, undefined, {
+    status,
+    data: { message: 'GitHub error' },
+  } as AxiosResponse);
 
 describe('ProjectService', () => {
   let service: ProjectService;
@@ -212,6 +219,22 @@ describe('ProjectService', () => {
     it('should throw InternalServerErrorException on API error', async () => {
       mockGithubService.getRepoIssues.mockRejectedValue(new Error('fail'));
       await expect(service.getIssuesAndPr('c2siorg', 'repo1')).rejects.toThrow(
+        InternalServerErrorException,
+      );
+    });
+
+    it('should throw NotFoundException when GitHub returns 404', async () => {
+      mockGithubService.getRepoIssues.mockRejectedValueOnce(githubError(404));
+
+      await expect(
+        service.getIssuesAndPr('c2siorg', 'missing-repo'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('should throw InternalServerErrorException when GitHub returns 502', async () => {
+      mockGithubService.getRepoIssues.mockRejectedValueOnce(githubError(502));
+
+      await expect(service.getIssuesAndPr('c2siorg', 'Webiu')).rejects.toThrow(
         InternalServerErrorException,
       );
     });
